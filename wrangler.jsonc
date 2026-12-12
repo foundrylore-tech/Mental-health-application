@@ -3,6 +3,7 @@
   // Dapat kapareho ng pangalan ng Worker sa Cloudflare dashboard
   "name": "mental-health-application",
   "main": ".open-next/worker.js",
+  "keep_vars": true,
   "compatibility_date": "2026-10-09",
   // Kailangan para gumana ang Next.js at ang `pg` driver
   "compatibility_flags": ["nodejs_compat"],
