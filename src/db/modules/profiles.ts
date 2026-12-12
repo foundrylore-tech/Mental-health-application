@@ -1,0 +1,3 @@
+import { boolean, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { user } from "./auth";
+export const profiles = pgTable("profiles", { id: text("id").primaryKey(), userId: text("user_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }), handle: text("handle").notNull(), normalizedHandle: text("normalized_handle").notNull(), onboardingCompleted: boolean("onboarding_completed").notNull().default(false), createdAt: timestamp("created_at").notNull().defaultNow(), updatedAt: timestamp("updated_at").notNull().defaultNow() }, t => [uniqueIndex("profiles_normalized_handle_unique").on(t.normalizedHandle)]);

@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797088469903,
+      "tag": "0000_pale_speedball",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797089139046,
+      "tag": "0001_new_roulette",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797089213828,
+      "tag": "0002_overrated_nextwave",
+      "breakpoints": true
+    }
+  ]
+}

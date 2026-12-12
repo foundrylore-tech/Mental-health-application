@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Dapat kapareho ng pangalan ng Worker sa Cloudflare dashboard
+  "name": "kalma",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-09",
+  // Kailangan para gumana ang Next.js at ang `pg` driver
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Supabase (Direct connection) via Hyperdrive. Walang password dito.
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "7b229b8da8d540959e3d81e2d86456f6" }
+  ],
+  "observability": { "enabled": true }
+}
