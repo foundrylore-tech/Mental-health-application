@@ -1,46 +1,41 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import * as schema from "./schema";
 import { getHyperdriveConnectionString, getRuntimeEnv } from "@/lib/runtime-env";
 
-/**
- * Lazy database access.
- *
- * Nothing connects (or even reads DATABASE_URL) until the first query, so
- * static pages — landing, support, legal — and `next build` work without a
- * configured database. Only code that actually queries needs PostgreSQL.
- */
 type Db = NodePgDatabase<typeof schema>;
+const globalForDb = globalThis as typeof globalThis & { __kalmaDb?: Db };
+const perRequest = new WeakMap<object, Db>();
 
-const globalForDb = globalThis as typeof globalThis & {
-  __kalmaPool?: Pool;
-  __kalmaDb?: Db;
-};
+/** Per-request scope key; undefined when running outside a Cloudflare Worker. */
+export function requestKey(): object | undefined {
+  try { return getCloudflareContext().ctx as unknown as object; }
+  catch { return undefined; }
+}
 
-export function getPool(): Pool {
-  if (globalForDb.__kalmaPool) return globalForDb.__kalmaPool;
+function connectionString(): string | undefined {
+  // On Workers this requires HYPERDRIVE and intentionally fails closed if its binding is missing.
+  return getHyperdriveConnectionString() ?? getRuntimeEnv("DATABASE_URL");
+}
 
-  // On Cloudflare Workers, the Hyperdrive binding is the supported DB connection.
-  // DATABASE_URL remains the local Node.js fallback; never use it to bypass a missing Worker binding.
-  const hyperdriveConnectionString = getHyperdriveConnectionString();
-  const connectionString = hyperdriveConnectionString ?? getRuntimeEnv("DATABASE_URL");
-  if (!connectionString) {
-    throw new Error("Database connection is unavailable. Configure the HYPERDRIVE binding on Cloudflare or DATABASE_URL for local development.");
-  }
+export function hasDatabaseConfig(): boolean { return Boolean(connectionString()); }
 
-  const pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 });
-  globalForDb.__kalmaPool = pool;
-  return pool;
+function createDb(): Db {
+  const url = connectionString();
+  if (!url) throw new Error("No database configured. Bind Hyperdrive as HYPERDRIVE on Cloudflare or set DATABASE_URL locally.");
+  return drizzle(new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 }), { schema });
 }
 
 export function getDb(): Db {
-  if (!globalForDb.__kalmaDb) {
-    globalForDb.__kalmaDb = drizzle(getPool(), { schema });
-  }
-  return globalForDb.__kalmaDb;
+  const key = requestKey();
+  if (!key) return (globalForDb.__kalmaDb ??= createDb());
+  let db = perRequest.get(key);
+  if (!db) { db = createDb(); perRequest.set(key, db); }
+  return db;
 }
 
-/** `import { db } from "@/db"` keeps working; the connection is created on first use. */
+/** `import { db } from "@/db"` remains supported; connection is request-lazy. */
 export const db: Db = new Proxy({} as Db, {
   get(_target, property) {
     const instance = getDb();

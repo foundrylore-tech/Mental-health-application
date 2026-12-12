@@ -1,19 +1,20 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "main": ".open-next/worker.js",
   "name": "mental-health-application",
+  "main": ".open-next/worker.js",
   "keep_vars": true,
   "compatibility_date": "2026-12-08",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  "services": [
-    { "binding": "WORKER_SELF_REFERENCE", "service": "mental-health-application" }
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "7b229b8da8d540959e3d81e2d86456f6" }
   ],
   "r2_buckets": [
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "mental-health-application-opennext-cache" }
   ],
   "images": { "binding": "IMAGES" },
-  "hyperdrive": [
-    { "binding": "HYPERDRIVE", "id": "7b229b8da8d540959e3d81e2d86456f6" }
-  ]
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "mental-health-application" }
+  ],
+  "observability": { "enabled": true }
 }

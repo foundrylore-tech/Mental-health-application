@@ -2,11 +2,8 @@
 .env.local
 .next
 node_modules
-
-# OpenNext
 .open-next
-
-# wrangler files
 .wrangler
 .dev.vars*
 !.dev.vars.example
+*.tsbuildinfo
