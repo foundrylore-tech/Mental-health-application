@@ -1,0 +1,55 @@
+import { BookHeart, Home, LifeBuoy, MoreHorizontal, Users, Wind, type LucideIcon } from "lucide-react";
+
+export type AppNavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  /** Path prefixes that should mark this item active. */
+  match: string[];
+};
+
+/** Phase 2 development preview home lives at /preview/home until auth exists. */
+export const primaryNav: AppNavItem[] = [
+  { href: "/preview/home", label: "Home", icon: Home, match: ["/preview/home"] },
+  { href: "/community", label: "Community", icon: Users, match: ["/community"] },
+  { href: "/relax", label: "Relax", icon: Wind, match: ["/relax"] },
+  { href: "/journal", label: "Journal", icon: BookHeart, match: ["/journal"] },
+];
+
+export const moreNav: AppNavItem = {
+  href: "/more",
+  label: "More",
+  icon: MoreHorizontal,
+  match: ["/more"],
+};
+
+/** Mobile bottom bar: exactly five destinations. */
+export const bottomNav: AppNavItem[] = [...primaryNav, moreNav];
+
+export const sidebarSecondaryNav: AppNavItem[] = [
+  { href: "/support", label: "Support Center", icon: LifeBuoy, match: ["/support"] },
+];
+
+export function isActive(pathname: string, item: AppNavItem) {
+  return item.match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+export const publicNav = [
+  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#community", label: "Our community" },
+  { href: "/#safety", label: "Safety" },
+] as const;
+
+export const footerNav = {
+  Kalma: [
+    { href: "/about", label: "About" },
+    { href: "/#safety", label: "Safety" },
+    { href: "/support", label: "Support Center" },
+  ],
+  Legal: [
+    { href: "/legal/privacy", label: "Privacy" },
+    { href: "/legal/terms", label: "Terms" },
+    { href: "/legal/community-guidelines", label: "Community Guidelines" },
+    { href: "/legal/disclaimer", label: "Disclaimer" },
+  ],
+} as const;
