@@ -8,9 +8,8 @@ export type AppNavItem = {
   match: string[];
 };
 
-/** Phase 2 development preview home lives at /preview/home until auth exists. */
 export const primaryNav: AppNavItem[] = [
-  { href: "/preview/home", label: "Home", icon: Home, match: ["/preview/home"] },
+  { href: "/home", label: "Home", icon: Home, match: ["/home"] },
   { href: "/community", label: "Community", icon: Users, match: ["/community"] },
   { href: "/relax", label: "Relax", icon: Wind, match: ["/relax"] },
   { href: "/journal", label: "Journal", icon: BookHeart, match: ["/journal"] },
