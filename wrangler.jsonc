@@ -13,3 +13,24 @@
   ],
   "observability": { "enabled": true }
 }
+{
+  "name": "mental-health-application",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-12",
+  "compatibility_flags": ["nodejs_compat"],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "7b229b8da8d540959e3d81e2d86456f6",
+      "localConnectionString": "postgres://user:password@localhost:5432/dbname"
+    }
+  ],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "r2_buckets": [
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "mental-health-application-opennext-cache" }
+  ],
+  "images": { "binding": "IMAGES" },
+  "services": [
+    { "binding": "WORKER_SELF_REFERENCE", "service": "mental-health-application" }
+  ]
+}
