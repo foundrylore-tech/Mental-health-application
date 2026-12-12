@@ -1,8 +1,3 @@
-import type { Metadata } from "next";
-import { AuthPlaceholder } from "@/components/marketing/auth-placeholder";
-
-export const metadata: Metadata = { title: "Get started", robots: { index: false } };
-
-export default function GetStartedPage() {
-  return <AuthPlaceholder mode="get-started" />;
-}
+import { AuthForm } from "@/components/marketing/auth-form";
+export const metadata = { title: "Get started", robots: { index: false } };
+export default function Page(){return <div className="px-4 py-12 sm:py-20"><div className="mx-auto mb-6 max-w-md rounded-card bg-primary-soft p-4 text-sm">Kalma is for adults aged 18 and older. Our legal and community documents are drafts pending professional review.</div><AuthForm mode="get-started"/></div>}
