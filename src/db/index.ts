@@ -1,6 +1,7 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
+import { getHyperdriveConnectionString, getRuntimeEnv } from "@/lib/runtime-env";
 
 /**
  * Lazy database access.
@@ -19,12 +20,15 @@ const globalForDb = globalThis as typeof globalThis & {
 export function getPool(): Pool {
   if (globalForDb.__kalmaPool) return globalForDb.__kalmaPool;
 
-  const connectionString = process.env.DATABASE_URL;
+  // On Cloudflare Workers, the Hyperdrive binding is the supported DB connection.
+  // DATABASE_URL remains the local Node.js fallback; never use it to bypass a missing Worker binding.
+  const hyperdriveConnectionString = getHyperdriveConnectionString();
+  const connectionString = hyperdriveConnectionString ?? getRuntimeEnv("DATABASE_URL");
   if (!connectionString) {
-    throw new Error("DATABASE_URL is not set. Add it to your environment (see .env.example).");
+    throw new Error("Database connection is unavailable. Configure the HYPERDRIVE binding on Cloudflare or DATABASE_URL for local development.");
   }
 
-  const pool = new Pool({ connectionString });
+  const pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 });
   globalForDb.__kalmaPool = pool;
   return pool;
 }

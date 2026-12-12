@@ -2,7 +2,7 @@
 
 ## Completion status and important deployment warning
 
-Phase 3 groundwork is implemented in this branch: Better Auth/Drizzle schema, email hooks, registration release gate, protected app layout, pseudonymous onboarding APIs/UI, SQL migration, route UI, and handle validation tests. **Do not treat this as launch-ready authentication.** The request's full integration/security test matrix has not been executed; email delivery and database-backed sign-up cannot be verified without configured Resend and a dedicated non-production Supabase database. The built-in Better Auth rate limiter configured here is per-process unless a shared storage integration is configured: production deployment across multiple Cloudflare workers needs a durable shared limiter before public registration.
+Phase 3 groundwork includes Better Auth/Drizzle schema, email hooks, registration release gate, protected app layout, pseudonymous onboarding APIs/UI, SQL migrations and basic handle tests. **Do not treat this as launch-ready authentication.** The full integration/security test matrix and real email delivery remain unverified. The OpenNext Cloudflare build is configured; real production auth/DB/email flows must still be smoke-tested before signup is enabled.
 
 ## Architecture and versions
 
@@ -10,7 +10,7 @@ Phase 3 groundwork is implemented in this branch: Better Auth/Drizzle schema, em
 - Better Auth pinned to 1.7.30 and uses official `better-auth/adapters/drizzle` with `provider: "pg"`; Next App Router route uses `better-auth/next-js` handler.
 - Resend pinned to 6.44.0 behind an `EmailTransport` interface. The mock transport is exported for tests only and production config always selects Resend.
 - Email/password only. Verification required. Password reset sends a generic response from Better Auth. Sessions use HTTP-only, SameSite=Lax cookies, secure cookies in production, seven-day expiration and one-day refresh age. No social or phone authentication.
-- Supabase is PostgreSQL, and Cloudflare app runtime compatibility must be validated for the selected deployment mode. The current `pg`/Node Postgres pool is not a Worker-native driver; deploy with a compatible Node.js runtime or replace database transport for pure Workers (without changing auth/schema).
+- Cloudflare uses `@opennextjs/cloudflare` 1.21.0 with `wrangler` 4.173.1. The database pool reads the Cloudflare `HYPERDRIVE` binding in Workers and falls back to `DATABASE_URL` only for local Node.js/Drizzle Kit. `wrangler.jsonc` configures the existing Worker, Hyperdrive, R2 cache, images, and service binding.
 
 ## Tables and migration
 
@@ -36,7 +36,7 @@ Better Auth rate limiting uses its PostgreSQL database storage (shared across in
 
 - Added: auth route, server config/access, email adapter, handle validation, onboarding/availability APIs, authentication/onboarding pages, form/sign-out components, modular schemas, migration, report and handle tests.
 - Modified: package metadata/lock, navigation, application shell and guard, Drizzle config scripts/schema, `.env.example`.
-- Dependencies: `better-auth@1.7.30`, `resend@6.44.0`, dev `vitest@4.0.18`; npm lockfile generated. Package name is `kalma`.
+- Dependencies: `better-auth@1.7.30`, `resend@6.44.0`, dev `vitest@4.1.12`, `@opennextjs/cloudflare@1.21.0`, `wrangler@4.173.1`, and `@cloudflare/workers-types@5.20261208.1`. Package name is `kalma`.
 
 ## Configuration and runbook
 
@@ -45,19 +45,19 @@ Better Auth rate limiting uses its PostgreSQL database storage (shared across in
 3. Configure Resend sender/domain and set `RESEND_API_KEY`, `EMAIL_FROM`. Test verification and reset delivery only with controlled accounts.
 4. Review the generated SQL, then `npm run db:migrate` against development/staging only. To inspect interactively: `npm run db:studio`.
 5. `AUTH_SIGNUP_ENABLED=true` only in controlled dev/staging after email is operational. Production defaults closed; public release requires written legal approval of draft policies, approved support contact/urgent resources, privacy and age policy review, durable shared rate limiting, tested rollback/backup, and security testing.
-6. Cloudflare deployment must provide secrets as encrypted environment variables, configure the correct canonical origin, and use a Node-compatible runtime for current `pg` driver. Never expose `DATABASE_URL` to client variables.
+6. Cloudflare Workers Builds: use `npm run cf:build` and `npx opennextjs-cloudflare deploy`. The manifest `wrangler.jsonc` must retain the target Hyperdrive ID/R2 bucket and set the intended Worker name. The production env must retain the required runtime secrets and variables; set `NEXT_PUBLIC_SITE_URL` during build and runtime. Keep `AUTH_SIGNUP_ENABLED=false` until production DB/email smoke tests and legal approval.
 
 Environment variables: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `AUTH_SIGNUP_ENABLED`.
 
 ## Validation results
 
-- `npm run test`: passed (2 pure handle validation tests; not comprehensive auth integration tests).
-- `npm run typecheck`: passed.
-- `npm run lint`: passed with no warnings.
-- `npm run build`: passed without configured auth/database secrets; public pages build statically and authenticated routes remain request-time rendered.
-- `npm ci`: lockfile generated by npm install; clean `npm ci` still required for final verification.
-- Not run: Supabase migrations, database-backed auth test matrix, real Resend delivery, production Cloudflare deployment.
+- `npm ci`: passed.
+- `npm run typecheck`, `npm run lint`, `npm run test`: passed (2 handle tests; no full auth integration suite).
+- `npm run build` and `npm run cf:build`: passed.
+- `npx wrangler deploy --dry-run`: passed and listed HYPERDRIVE, R2, self-service, images, and assets for the `mental-health-application` Worker.
+- `npm audit`: 0 critical/high, 8 moderate transitive dependency findings remain.
+- Not executed: production Wrangler deployment, production `/api/health` request, Resend delivery, full database-backed auth/security test matrix.
 
 ## Limitations / legal and safety
 
-This is an implementation foundation, not legal approval or launch certification. Better Auth generated schema was aligned to the installed package; keep generated SQL and schema together. Auth flows require real DB/email to verify. Add comprehensive tests for registration, verification gates, password reset/session invalidation, enumeration resistance, CSRF/origin behavior, suspended status and data isolation. Add durable rate limits before multi-instance deployment. Draft legal documents remain drafts. Age declaration is unverified. Do not enable signup or claim protection until blocking checks above are complete.
+This is an implementation foundation, not legal approval or launch certification. Better Auth generated schema was aligned to the installed package; keep generated SQL and schema together. Auth flows require real DB/email to verify. Add comprehensive tests for registration, verification gates, password reset/session invalidation, enumeration resistance, CSRF/origin behavior, suspended status and data isolation. Perform concurrency/load and operational monitoring checks on the PostgreSQL-backed rate limits before public launch. Draft legal documents remain drafts. Age declaration is unverified. Do not enable signup or claim protection until blocking checks above are complete.

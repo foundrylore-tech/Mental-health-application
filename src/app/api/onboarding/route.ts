@@ -11,7 +11,7 @@ export async function POST(request: Request) {
  try { assertAuthRuntimeConfig(); } catch { return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 }); }
  const session = await auth.api.getSession({ headers: await headers() }); if (!session?.user.emailVerified) return NextResponse.json({ error: "Verify your email before continuing." }, { status: 401 });
  if (!await allowRateLimit(`onboarding:${session.user.id}`, 8, 3600)) return NextResponse.json({ error: "Too many attempts. Please wait before trying again." }, { status: 429 });
- const body = await request.json(); const handle = typeof body.handle === "string" ? body.handle.trim() : "";
+ const body = await request.json() as Record<string, unknown>; const handle = typeof body.handle === "string" ? body.handle.trim() : "";
  if (body.age18 !== true || body.terms !== true || body.privacy !== true || body.guidelines !== true) return NextResponse.json({ error: "Confirm the age requirement and accept each required policy." }, { status: 400 });
  if (!validHandle(handle)) return NextResponse.json({ error: "Choose a valid handle (3–20 letters, numbers or underscores)." }, { status: 400 });
  const db = getDb(); const normalizedHandle = normalizeHandle(handle);
