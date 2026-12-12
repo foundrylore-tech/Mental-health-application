@@ -88,7 +88,6 @@ CREATE INDEX "account_user_id_idx" ON "account" USING btree ("user_id");--> stat
 CREATE INDEX "session_user_id_idx" ON "session" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "verification_identifier_idx" ON "verification" USING btree ("identifier");--> statement-breakpoint
 CREATE UNIQUE INDEX "profiles_normalized_handle_unique" ON "profiles" USING btree ("normalized_handle");--> statement-breakpoint
-CREATE UNIQUE INDEX "user_access_user_id_unique" ON "user_access" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "user_consents_user_id_idx" ON "user_consents" USING btree ("user_id");
 
 CREATE TABLE "rate_limit" (
