@@ -1,11 +1,11 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { getDb } from "@/db";
+import { getDb, hasDatabaseConfig, requestKey } from "@/db";
 import * as schema from "@/db/schema";
 import { emailTransport } from "@/lib/email";
 
 export function assertAuthRuntimeConfig() {
-  if (process.env.NODE_ENV === "production" && (!process.env.BETTER_AUTH_SECRET || process.env.BETTER_AUTH_SECRET.length < 32 || !process.env.BETTER_AUTH_URL || !process.env.DATABASE_URL)) throw new Error("Production auth requires a 32+ character BETTER_AUTH_SECRET, BETTER_AUTH_URL, and DATABASE_URL.");
+  if (process.env.NODE_ENV === "production" && (!process.env.BETTER_AUTH_SECRET || process.env.BETTER_AUTH_SECRET.length < 32 || !process.env.BETTER_AUTH_URL || !hasDatabaseConfig())) throw new Error("Production auth requires a 32+ character BETTER_AUTH_SECRET, BETTER_AUTH_URL, and a database (Hyperdrive binding or DATABASE_URL).");
 }
 function createAuth() {
  const baseURL = process.env.BETTER_AUTH_URL || "http://localhost:3000";
@@ -17,5 +17,15 @@ function createAuth() {
 }
 type AuthInstance = ReturnType<typeof createAuth>;
 let instance: AuthInstance | undefined;
-function getAuth(): AuthInstance { assertAuthRuntimeConfig(); return instance ??= createAuth(); }
+const perRequest = new WeakMap<object, AuthInstance>();
+// On Cloudflare Workers the database connection belongs to one request, so the auth
+// instance (which holds the db) is created per request. Elsewhere it stays a singleton.
+function getAuth(): AuthInstance {
+  assertAuthRuntimeConfig();
+  const key = requestKey();
+  if (!key) return instance ??= createAuth();
+  let scoped = perRequest.get(key);
+  if (!scoped) { scoped = createAuth(); perRequest.set(key, scoped); }
+  return scoped;
+}
 export const auth = new Proxy({} as AuthInstance, { get(_target, key) { const value = Reflect.get(getAuth(), key); return typeof value === "function" ? value.bind(getAuth()) : value; } });
