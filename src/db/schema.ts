@@ -3,3 +3,4 @@ export * from "./modules/profiles";
 export * from "./modules/user-access";
 export * from "./modules/consents";
 export * from "./modules/api-rate-limits";
+export * from "./modules/mood-entries";

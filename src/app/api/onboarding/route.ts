@@ -20,7 +20,7 @@ export async function POST(request: Request) {
    const [access] = await tx.select().from(userAccess).where(eq(userAccess.userId, session.user.id)).limit(1);
    if (!access) await tx.insert(userAccess).values({ id: randomUUID(), userId: session.user.id, role: "member", accountStatus: "active" });
    await tx.insert(profiles).values({ id: randomUUID(), userId: session.user.id, handle, normalizedHandle, onboardingCompleted: true });
-   await tx.insert(userConsents).values(["terms", "privacy", "community_guidelines", "age_18_plus", "disclaimer"].map(policyType => ({ id: randomUUID(), userId: session.user.id, policyType: policyType as "terms" | "privacy" | "community_guidelines" | "age_18_plus" | "disclaimer", policyVersion: "draft-2026-12-12" })));
+   await tx.insert(userConsents).values(["terms", "privacy", "community_guidelines", "age_18_plus"].map(policyType => ({ id: randomUUID(), userId: session.user.id, policyType: policyType as "terms" | "privacy" | "community_guidelines" | "age_18_plus", policyVersion: "draft-2026-12-12" })));
  }); } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "Unable to save onboarding." }, { status: 409 }); }
  return NextResponse.json({ ok: true });
 }
