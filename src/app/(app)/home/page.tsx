@@ -1,12 +1,13 @@
 import { ArrowRight, Leaf, ShieldAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MoodCheckin, getMoodChoice } from "@/components/app/mood-checkin";
+import { MoodCheckin } from "@/components/app/mood-checkin";
 import { Avatar } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/access";
 import { cn } from "@/lib/cn";
+import { getMoodChoice } from "@/lib/mood-choices";
 
 export const metadata: Metadata = { title: "Home", robots: { index: false } };
 
