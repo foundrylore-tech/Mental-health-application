@@ -1,7 +1,9 @@
 import { ArrowRight, HandHeart, Leaf, Wind } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { MoodCheckin } from "@/components/app/mood-checkin";
+import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -9,7 +11,7 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = {
-  title: "Home preview",
+  title: "Home preview (dev only)",
   robots: { index: false, follow: false },
 };
 
@@ -23,8 +25,20 @@ const sampleTopics = [
 const topicDot = { sky: "bg-sky", lavender: "bg-lavender", moss: "bg-moss" } as const;
 
 export default function HomePreviewPage() {
+  if (process.env.NODE_ENV === "production") {
+    notFound();
+  }
+
   return (
     <div className="mx-auto w-full max-w-[808px]">
+      <Alert tone="warning" title="Development-only preview" className="mb-6">
+        This page uses sample content and a fictional preview name. It is disabled in production; use{" "}
+        <Link href="/home" className="underline">
+          your Home page
+        </Link>{" "}
+        for the real experience.
+      </Alert>
+
       {/* Greeting */}
       <section aria-labelledby="greeting" className="mb-6 flex items-center gap-4 sm:mb-8">
         <Avatar name="Quiet Willow" tone="lavender" size="lg" decorative />

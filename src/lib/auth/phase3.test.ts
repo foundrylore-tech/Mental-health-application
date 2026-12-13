@@ -1,0 +1,251 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getRequestOrigin, safeRedirectPath, verifySameOrigin } from "@/lib/supabase/origin";
+
+const state = vi.hoisted(() => ({
+  hasConfig: true,
+  origin: "https://kalma.example",
+  user: null as null | { id: string; email?: string; email_confirmed_at?: string | null },
+  accessRow: null as null | { id: string; user_id: string; role: string; account_status: string },
+  profileRow: null as null | { id: string; user_id: string; handle: string; normalized_handle: string; onboarding_completed: boolean },
+  handleAvailable: true,
+  insertedProfiles: [] as Array<Record<string, unknown>>,
+  insertedConsents: [] as Array<Record<string, unknown>>,
+  signUpCalls: [] as Array<Record<string, unknown>>,
+  forgotCalls: [] as Array<Record<string, unknown>>,
+  rateLimitAllowed: true,
+}));
+
+vi.mock("@/lib/rate-limit", () => ({
+  allowRateLimit: vi.fn(async () => state.rateLimitAllowed),
+  requestAddress: vi.fn(() => "127.0.0.1"),
+}));
+
+function makeSupabaseMock() {
+  return {
+    auth: {
+      signUp: vi.fn(async (args: Record<string, unknown>) => {
+        state.signUpCalls.push(args);
+        return { data: { user: { id: "u1" }, session: null }, error: null };
+      }),
+      resetPasswordForEmail: vi.fn(async (email: string, options: Record<string, unknown>) => {
+        state.forgotCalls.push({ email, options });
+        return { data: {}, error: null };
+      }),
+      getUser: vi.fn(async () => ({
+        data: { user: state.user },
+        error: state.user ? null : { message: "Not authenticated" },
+      })),
+    },
+    rpc: vi.fn(async () => ({ data: state.handleAvailable, error: null })),
+    from: vi.fn((table: string) => ({
+      select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          maybeSingle: vi.fn(async () => {
+            if (table === "user_access") return { data: state.accessRow, error: null };
+            if (table === "profiles") return { data: state.profileRow, error: null };
+            return { data: null, error: null };
+          }),
+        })),
+      })),
+      upsert: vi.fn(() => ({
+        select: vi.fn(() => ({
+          maybeSingle: vi.fn(async () => ({ data: state.accessRow, error: null })),
+        })),
+        then: (resolve: (v: { error: null }) => void) => Promise.resolve({ error: null }).then(resolve),
+      })),
+      insert: vi.fn(async (rows: unknown) => {
+        if (table === "profiles") state.insertedProfiles.push(rows as Record<string, unknown>);
+        if (table === "user_consents" && Array.isArray(rows)) state.insertedConsents.push(...rows);
+        return { error: null };
+      }),
+    })),
+  };
+}
+
+vi.mock("@/lib/supabase/server", () => ({
+  hasSupabaseConfig: vi.fn(() => state.hasConfig),
+  createSupabaseServerClient: vi.fn(async () => makeSupabaseMock()),
+  createSupabaseRouteClient: vi.fn(async (request: Request) => ({
+    supabase: makeSupabaseMock(),
+    applyCookies: <T>(res: T) => res,
+    origin: getRequestOrigin(request),
+  })),
+}));
+
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((path: string) => {
+    throw new Error(`REDIRECT:${path}`);
+  }),
+}));
+
+import { POST as forgotPost } from "@/app/api/auth/forgot-password/route";
+import { POST as signUpPost } from "@/app/api/auth/sign-up/route";
+import { POST as onboardingPost } from "@/app/api/onboarding/route";
+import { requireRole, requireUser } from "@/lib/auth/access";
+
+describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () => {
+  beforeEach(() => {
+    state.hasConfig = true;
+    state.user = null;
+    state.accessRow = null;
+    state.profileRow = null;
+    state.handleAvailable = true;
+    state.insertedProfiles = [];
+    state.insertedConsents = [];
+    state.signUpCalls = [];
+    state.forgotCalls = [];
+    state.rateLimitAllowed = true;
+    vi.unstubAllEnvs();
+  });
+
+  it("derives current app origin safely, blocks open redirects, and validates same-origin CSRF", () => {
+    const req = new Request("http://localhost:3000/api/auth/sign-up", {
+      headers: {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "ais-dev-example.run.app",
+      },
+    });
+    expect(getRequestOrigin(req)).toBe("https://ais-dev-example.run.app");
+
+    const spoofed = new Request("http://localhost:3000/api/auth/sign-up", {
+      headers: { "x-forwarded-host": "evil.com/path?x=1" },
+    });
+    expect(getRequestOrigin(spoofed)).toBe("http://localhost:3000");
+
+    expect(safeRedirectPath("/home")).toBe("/home");
+    expect(safeRedirectPath("//evil.com", "/home")).toBe("/home");
+    expect(safeRedirectPath("https://evil.com", "/home")).toBe("/home");
+
+    const crossSite = new Request("http://localhost:3000/api/mood-entries", {
+      method: "POST",
+      headers: { origin: "https://attacker.example", host: "localhost:3000" },
+    });
+    expect(verifySameOrigin(crossSite)).toBe(false);
+  });
+
+  it("sets Supabase emailRedirectTo and reset redirectTo to the current app origin and enforces signup controls", async () => {
+    vi.stubEnv("AUTH_SIGNUP_ENABLED", "false");
+    const closed = await signUpPost(
+      new Request("http://localhost:3000/api/auth/sign-up", {
+        method: "POST",
+        body: JSON.stringify({ email: "a@example.com", password: "longpassword123", age18: true }),
+      }),
+    );
+    expect(closed.status).toBe(403);
+
+    vi.stubEnv("AUTH_SIGNUP_ENABLED", "true");
+    const ok = await signUpPost(
+      new Request("http://localhost:3000/api/auth/sign-up", {
+        method: "POST",
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "kalma.app",
+          origin: "https://kalma.app",
+        },
+        body: JSON.stringify({ email: "a@example.com", password: "longpassword123", age18: true }),
+      }),
+    );
+    expect(ok.status).toBe(200);
+    expect(state.signUpCalls[0]?.options).toEqual({
+      emailRedirectTo: "https://kalma.app/auth/callback?next=/onboarding",
+    });
+
+    const resetReq = await forgotPost(
+      new Request("http://localhost:3000/api/auth/forgot-password", {
+        method: "POST",
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "kalma.app",
+          origin: "https://kalma.app",
+        },
+        body: JSON.stringify({ email: "a@example.com" }),
+      }),
+    );
+    expect(resetReq.status).toBe(200);
+    expect(state.forgotCalls[0]?.options).toEqual({
+      redirectTo: "https://kalma.app/auth/callback?next=/reset-password",
+    });
+  });
+
+  it("fails safely with 503 when Supabase secrets are missing", async () => {
+    state.hasConfig = false;
+    const res = await signUpPost(
+      new Request("http://localhost:3000/api/auth/sign-up", {
+        method: "POST",
+        body: JSON.stringify({ email: "a@example.com", password: "longpassword123", age18: true }),
+      }),
+    );
+    expect(res.status).toBe(503);
+  });
+
+  it("enforces verification, handle checks, and accurate consent recording on onboarding", async () => {
+    const unauth = await onboardingPost(
+      new Request("http://localhost:3000/api/onboarding", {
+        method: "POST",
+        body: JSON.stringify({ handle: "QuietWillow", age18: true, terms: true, privacy: true, guidelines: true }),
+      }),
+    );
+    expect(unauth.status).toBe(401);
+
+    state.user = { id: "u1", email: "u1@example.com", email_confirmed_at: "2026-12-13T00:00:00Z" };
+
+    const missingConsents = await onboardingPost(
+      new Request("http://localhost:3000/api/onboarding", {
+        method: "POST",
+        body: JSON.stringify({ handle: "QuietWillow", age18: true, terms: false, privacy: true, guidelines: true }),
+      }),
+    );
+    expect(missingConsents.status).toBe(400);
+
+    state.handleAvailable = false;
+    const dupHandle = await onboardingPost(
+      new Request("http://localhost:3000/api/onboarding", {
+        method: "POST",
+        body: JSON.stringify({ handle: "QuietWillow", age18: true, terms: true, privacy: true, guidelines: true }),
+      }),
+    );
+    expect(dupHandle.status).toBe(409);
+
+    state.handleAvailable = true;
+    const ok = await onboardingPost(
+      new Request("http://localhost:3000/api/onboarding", {
+        method: "POST",
+        body: JSON.stringify({ handle: "GentleRain", age18: true, terms: true, privacy: true, guidelines: true }),
+      }),
+    );
+    expect(ok.status).toBe(200);
+    expect(state.insertedProfiles[0]?.normalized_handle).toBe("gentlerain");
+    expect(state.insertedConsents.map((c) => c.policy_type)).toEqual([
+      "terms",
+      "privacy",
+      "community_guidelines",
+      "age_18_plus",
+    ]);
+  });
+
+  it("enforces session, verification, active status, onboarding, and RBAC on requireUser/requireRole", async () => {
+    await expect(requireUser()).rejects.toThrow("REDIRECT:/sign-in");
+
+    state.user = { id: "u1", email: "u1@example.com", email_confirmed_at: null };
+    await expect(requireUser()).rejects.toThrow("REDIRECT:/verify-email");
+
+    state.user.email_confirmed_at = "2026-12-13T00:00:00Z";
+    state.accessRow = { id: "acc-1", user_id: "u1", role: "member", account_status: "suspended" };
+    await expect(requireUser()).rejects.toThrow("REDIRECT:/sign-in?error=unavailable");
+
+    state.accessRow.account_status = "active";
+    await expect(requireUser()).rejects.toThrow("REDIRECT:/onboarding");
+
+    state.profileRow = {
+      id: "p1",
+      user_id: "u1",
+      handle: "GentleRain",
+      normalized_handle: "gentlerain",
+      onboarding_completed: true,
+    };
+    await expect(requireRole(["admin"])).rejects.toThrow("Forbidden");
+
+    const current = await requireRole(["member", "admin"]);
+    expect(current.profile.handle).toBe("GentleRain");
+  });
+});

@@ -1,3 +1,31 @@
 "use client";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-export function SignOutButton(){const router=useRouter();return <button onClick={async()=>{await fetch("/api/auth/sign-out",{method:"POST"});router.push("/sign-in");}} className="min-h-10 rounded-control px-3 text-sm text-ink-muted hover:bg-sunken">Sign out</button>}
+
+export function SignOutButton() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  async function handleSignOut() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fetch("/api/auth/sign-out", { method: "POST" });
+      router.push("/sign-in");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => void handleSignOut()}
+      className="min-h-10 rounded-control px-3 text-sm font-medium text-ink-soft transition-colors hover:bg-sunken hover:text-ink disabled:opacity-60"
+    >
+      {busy ? "Signing out…" : "Sign out"}
+    </button>
+  );
+}

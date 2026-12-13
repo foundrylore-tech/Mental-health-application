@@ -1,5 +1,121 @@
+import { ArrowRight, Leaf, ShieldAlert } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { MoodCheckin, getMoodChoice } from "@/components/app/mood-checkin";
+import { Avatar } from "@/components/ui/avatar";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/access";
-import { MoodCheckin } from "@/components/app/mood-checkin";
-export const metadata = { title: "Home", robots: { index: false } };
-export default async function HomePage(){const {profile}=await requireUser();return <section className="mx-auto max-w-3xl"><p className="text-sm font-semibold text-primary">A gentle place to begin</p><h1 className="mt-2 font-display text-4xl text-ink">Welcome, {profile.handle}.</h1><p className="mt-3 text-ink-muted">You can take things one step at a time. Kalma is peer support and wellness—not professional or emergency care.</p><div className="mt-8"><MoodCheckin/></div><p className="mt-4 text-sm text-ink-muted">A little pause can help: take a slow breath, stretch, or get a glass of water.</p><p className="mt-3"><Link className="font-medium text-primary underline" href="/mood">View your mood history</Link></p><p className="mt-6 rounded-card bg-urgent-soft p-4 text-sm">Need immediate help? Visit our <a className="underline" href="/support/urgent">urgent support page</a>. Kalma is not monitored for emergencies.</p></section>}
+import { cn } from "@/lib/cn";
+
+export const metadata: Metadata = { title: "Home", robots: { index: false } };
+
+export default async function HomePage() {
+  const { user, profile, supabase } = await requireUser();
+
+  let latestEntry: { id: string; mood: string; createdAt: Date } | null = null;
+  try {
+    const { data } = await supabase
+      .from("mood_entries")
+      .select("id, mood, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (data) {
+      latestEntry = {
+        id: data.id,
+        mood: data.mood,
+        createdAt: new Date(data.created_at),
+      };
+    }
+  } catch {
+    latestEntry = null;
+  }
+
+  const latestChoice = latestEntry ? getMoodChoice(latestEntry.mood) : undefined;
+  const LatestIcon = latestChoice?.Icon;
+
+  return (
+    <div className="mx-auto w-full max-w-[808px]">
+      <section aria-labelledby="home-greeting" className="mb-6 flex items-center gap-4 sm:mb-8">
+        <Avatar name={profile.handle} tone="lavender" size="lg" decorative />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-primary-ink">A gentle place to begin</p>
+          <h1 id="home-greeting" className="mt-1 font-display text-h1 font-medium text-ink">
+            Welcome, {profile.handle}
+          </h1>
+          <p className="mt-1 text-ink-soft">
+            Take things one step at a time. Kalma is peer support and wellness—not professional or emergency care.
+          </p>
+        </div>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-5">
+        <div className="lg:col-span-3">
+          <MoodCheckin />
+        </div>
+
+        <div className="flex flex-col gap-5 lg:col-span-2">
+          <Card as="section" aria-labelledby="latest-mood-heading">
+            <CardTitle as="h2" id="latest-mood-heading" className="text-lg">
+              Latest check-in
+            </CardTitle>
+            {latestEntry && latestChoice ? (
+              <div className="mt-3">
+                <div className="flex items-center gap-3 rounded-control bg-sunken px-3.5 py-3">
+                  {LatestIcon && <LatestIcon className="size-5 shrink-0 text-primary-ink" aria-hidden="true" />}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">{latestChoice.label}</p>
+                    <p className="text-xs text-ink-faint">
+                      Recorded{" "}
+                      <time dateTime={latestEntry.createdAt.toISOString()}>
+                        {latestEntry.createdAt.toLocaleString()}
+                      </time>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <CardDescription className="mt-1.5">
+                You haven&apos;t recorded a mood yet. You can check in whenever it feels useful—no streaks or pressure.
+              </CardDescription>
+            )}
+            <Link href="/mood" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-4")}>
+              View mood history
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Card>
+
+          <Card as="section" variant="tinted" tone="apricot" aria-labelledby="pause-heading">
+            <span className="mb-3 inline-flex size-10 items-center justify-center rounded-full bg-surface/70 text-apricot-ink">
+              <Leaf className="size-5" aria-hidden="true" />
+            </span>
+            <CardTitle as="h2" id="pause-heading" className="text-lg text-apricot-ink">
+              A gentle pause
+            </CardTitle>
+            <CardDescription className="mt-1.5 text-apricot-ink/90">
+              Take one slow breath, drop your shoulders, or get a glass of water. Tiny pauses count.
+            </CardDescription>
+          </Card>
+        </div>
+      </div>
+
+      <section
+        aria-label="Urgent support notice"
+        className="mt-6 flex flex-col gap-3 rounded-card border border-urgent/25 bg-urgent-soft p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex items-start gap-3">
+          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-urgent-ink" aria-hidden="true" />
+          <p className="text-sm text-urgent-ink">
+            Need immediate help? Kalma is not monitored for emergencies.
+          </p>
+        </div>
+        <Link href="/support/urgent" className={cn(buttonVariants({ variant: "urgent", size: "sm" }), "shrink-0")}>
+          Urgent help
+        </Link>
+      </section>
+    </div>
+  );
+}

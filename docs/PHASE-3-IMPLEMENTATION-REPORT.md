@@ -52,11 +52,12 @@ Environment variables: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, 
 ## Validation results
 
 - `npm ci`: passed.
-- `npm run typecheck`, `npm run lint`, `npm run test`: passed (2 handle tests; no full auth integration suite).
+- `npm run typecheck`, `npm run lint`, `npm run test`: passed (includes handle rules, mocked auth/onboarding/RBAC/signup-gate/email-config tests in `src/lib/auth/phase3.test.ts`; live PostgreSQL/Resend integration remains unexecuted without test DB/email credentials).
 - `npm run build` and `npm run cf:build`: passed.
 - `npx wrangler deploy --dry-run`: passed and listed HYPERDRIVE, R2, self-service, images, and assets for the `mental-health-application` Worker.
 - `npm audit`: 0 critical/high, 8 moderate transitive dependency findings remain.
-- Not executed: production Wrangler deployment, production `/api/health` request, Resend delivery, full database-backed auth/security test matrix.
+- Not executed: live PostgreSQL auth integration, Resend email delivery, production `/api/health` request.
+- Update note: `/preview/home` now calls `notFound()` in `NODE_ENV === "production"`, and `src/lib/rate-limit.ts` reads `BETTER_AUTH_SECRET` via `getRuntimeEnv()`.
 
 ## Limitations / legal and safety
 

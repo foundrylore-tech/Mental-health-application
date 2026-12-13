@@ -1,60 +1,210 @@
 import { NextResponse } from "next/server";
-import { headers } from "next/headers";
-import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte } from "drizzle-orm";
-import { auth } from "@/lib/auth/server";
-import { getDb } from "@/db";
-import { moodEntries, moodValues, profiles, userAccess, type MoodValue } from "@/db/schema";
+import { moodValues, type MoodValue } from "@/db/modules/mood-entries";
 import { allowRateLimit } from "@/lib/rate-limit";
+import { verifySameOrigin } from "@/lib/supabase/origin";
+import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
-async function owner() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user) return { error: NextResponse.json({ error: "Authentication required." }, { status: 401 }) };
-  if (!session.user.emailVerified) return { error: NextResponse.json({ error: "Verified email required." }, { status: 403 }) };
-  const db = getDb();
-  const [access] = await db.select().from(userAccess).where(eq(userAccess.userId, session.user.id)).limit(1);
-  const [profile] = await db.select().from(profiles).where(eq(profiles.userId, session.user.id)).limit(1);
-  if (!access || access.accountStatus !== "active") return { error: NextResponse.json({ error: "Account unavailable." }, { status: 403 }) };
-  if (!profile?.onboardingCompleted) return { error: NextResponse.json({ error: "Complete onboarding first." }, { status: 403 }) };
-  return { id: session.user.id };
+type MoodRow = {
+  id: string;
+  user_id: string;
+  mood: MoodValue;
+  created_at: string;
+  updated_at: string;
+};
+
+function toClientEntry(row: MoodRow) {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    mood: row.mood,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
-const validMood = (v: unknown): v is MoodValue => typeof v === "string" && (moodValues as readonly string[]).includes(v);
+
+async function owner(request: Request) {
+  if (!hasSupabaseConfig()) {
+    return { ok: false as const, error: NextResponse.json({ error: "Database is not configured." }, { status: 503 }) };
+  }
+
+  const { supabase, applyCookies } = await createSupabaseRouteClient(request);
+  const { data: userData, error: authError } = await supabase.auth.getUser();
+  const user = userData?.user;
+
+  if (authError || !user) {
+    return { ok: false as const, error: applyCookies(NextResponse.json({ error: "Authentication required." }, { status: 401 })) };
+  }
+  if (!user.email_confirmed_at) {
+    return { ok: false as const, error: applyCookies(NextResponse.json({ error: "Verified email required." }, { status: 403 })) };
+  }
+
+  const [{ data: access }, { data: profile }] = await Promise.all([
+    supabase.from("user_access").select("account_status").eq("user_id", user.id).maybeSingle(),
+    supabase.from("profiles").select("onboarding_completed").eq("user_id", user.id).maybeSingle(),
+  ]);
+
+  if (!access || access.account_status !== "active") {
+    return { ok: false as const, error: applyCookies(NextResponse.json({ error: "Account unavailable." }, { status: 403 })) };
+  }
+  if (!profile?.onboarding_completed) {
+    return { ok: false as const, error: applyCookies(NextResponse.json({ error: "Complete onboarding first." }, { status: 403 })) };
+  }
+
+  return { ok: true as const, id: user.id, supabase, applyCookies };
+}
+
+const validMood = (v: unknown): v is MoodValue =>
+  typeof v === "string" && (moodValues as readonly string[]).includes(v);
+
 const fail = () => NextResponse.json({ error: "Unable to complete this request." }, { status: 500 });
+
 export async function GET(request: Request) {
   try {
-    const me = await owner(); if ("error" in me) return me.error;
-    const url = new URL(request.url); const days = Number(url.searchParams.get("days") || 30); const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 50))); const offset = Math.max(0, Number(url.searchParams.get("offset") || 0));
-    if (![7, 30, 90].includes(days) || !Number.isInteger(limit) || !Number.isInteger(offset)) return NextResponse.json({ error: "Invalid history range or pagination." }, { status: 400 });
-    const since = new Date(Date.now() - days * 86400000);
-    const entries = await getDb().select().from(moodEntries).where(and(eq(moodEntries.userId, me.id), gte(moodEntries.createdAt, since))).orderBy(desc(moodEntries.createdAt)).limit(limit).offset(offset);
-    return NextResponse.json({ entries });
-  } catch { return fail(); }
+    const me = await owner(request);
+    if (!me.ok) return me.error;
+
+    const url = new URL(request.url);
+    const days = Number(url.searchParams.get("days") || 30);
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 50)));
+    const offset = Math.max(0, Number(url.searchParams.get("offset") || 0));
+
+    if (![7, 30, 90].includes(days) || !Number.isInteger(limit) || !Number.isInteger(offset)) {
+      return me.applyCookies(
+        NextResponse.json({ error: "Invalid history range or pagination." }, { status: 400 }),
+      );
+    }
+
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    const { data, error } = await me.supabase
+      .from("mood_entries")
+      .select("id, user_id, mood, created_at, updated_at")
+      .eq("user_id", me.id)
+      .gte("created_at", since)
+      .order("created_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) return fail();
+
+    return me.applyCookies(
+      NextResponse.json({ entries: ((data ?? []) as MoodRow[]).map(toClientEntry) }),
+    );
+  } catch {
+    return fail();
+  }
 }
+
 export async function POST(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
   try {
-    const me = await owner(); if ("error" in me) return me.error;
-    if (!await allowRateLimit(`mood:${me.id}`, 40, 3600)) return NextResponse.json({ error: "Please wait before checking in again." }, { status: 429 });
-    let body: unknown; try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON." }, { status: 400 }); }
-    if (!body || typeof body !== "object" || !validMood((body as { mood?: unknown }).mood) || Object.keys(body).some(k => k !== "mood")) return NextResponse.json({ error: "Choose a valid mood." }, { status: 400 });
-    const [entry] = await getDb().insert(moodEntries).values({ id: randomUUID(), userId: me.id, mood: (body as { mood: MoodValue }).mood }).returning();
-    return NextResponse.json({ entry }, { status: 201 });
-  } catch { return fail(); }
+    const me = await owner(request);
+    if (!me.ok) return me.error;
+
+    if (!(await allowRateLimit(`mood:${me.id}`, 40, 3600))) {
+      return me.applyCookies(
+        NextResponse.json({ error: "Please wait before checking in again." }, { status: 429 }),
+      );
+    }
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return me.applyCookies(NextResponse.json({ error: "Invalid JSON." }, { status: 400 }));
+    }
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      !validMood((body as { mood?: unknown }).mood) ||
+      Object.keys(body).some((k) => k !== "mood")
+    ) {
+      return me.applyCookies(NextResponse.json({ error: "Choose a valid mood." }, { status: 400 }));
+    }
+
+    const { data, error } = await me.supabase
+      .from("mood_entries")
+      .insert({ user_id: me.id, mood: (body as { mood: MoodValue }).mood })
+      .select("id, user_id, mood, created_at, updated_at")
+      .single();
+
+    if (error || !data) return fail();
+
+    return me.applyCookies(NextResponse.json({ entry: toClientEntry(data as MoodRow) }, { status: 201 }));
+  } catch {
+    return fail();
+  }
 }
+
 export async function PATCH(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
   try {
-    const me = await owner(); if ("error" in me) return me.error;
-    let body: unknown; try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON." }, { status: 400 }); }
+    const me = await owner(request);
+    if (!me.ok) return me.error;
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return me.applyCookies(NextResponse.json({ error: "Invalid JSON." }, { status: 400 }));
+    }
+
     const b = body as { id?: unknown; mood?: unknown };
-    if (!b || typeof b !== "object" || typeof b.id !== "string" || !validMood(b.mood) || Object.keys(b).some(k => !["id", "mood"].includes(k))) return NextResponse.json({ error: "Invalid entry or mood." }, { status: 400 });
-    const [entry] = await getDb().update(moodEntries).set({ mood: b.mood, updatedAt: new Date() }).where(and(eq(moodEntries.id, b.id), eq(moodEntries.userId, me.id))).returning();
-    return entry ? NextResponse.json({ entry }) : NextResponse.json({ error: "Entry not found." }, { status: 404 });
-  } catch { return fail(); }
+    if (
+      !b ||
+      typeof b !== "object" ||
+      typeof b.id !== "string" ||
+      !validMood(b.mood) ||
+      Object.keys(b).some((k) => !["id", "mood"].includes(k))
+    ) {
+      return me.applyCookies(NextResponse.json({ error: "Invalid entry or mood." }, { status: 400 }));
+    }
+
+    const { data, error } = await me.supabase
+      .from("mood_entries")
+      .update({ mood: b.mood, updated_at: new Date().toISOString() })
+      .eq("id", b.id)
+      .eq("user_id", me.id)
+      .select("id, user_id, mood, created_at, updated_at")
+      .maybeSingle();
+
+    if (error) return fail();
+    return data
+      ? me.applyCookies(NextResponse.json({ entry: toClientEntry(data as MoodRow) }))
+      : me.applyCookies(NextResponse.json({ error: "Entry not found." }, { status: 404 }));
+  } catch {
+    return fail();
+  }
 }
+
 export async function DELETE(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
   try {
-    const me = await owner(); if ("error" in me) return me.error;
-    const id = new URL(request.url).searchParams.get("id"); if (!id) return NextResponse.json({ error: "Entry id required." }, { status: 400 });
-    const rows = await getDb().delete(moodEntries).where(and(eq(moodEntries.id, id), eq(moodEntries.userId, me.id))).returning({ id: moodEntries.id });
-    return rows.length ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Entry not found." }, { status: 404 });
-  } catch { return fail(); }
+    const me = await owner(request);
+    if (!me.ok) return me.error;
+
+    const id = new URL(request.url).searchParams.get("id");
+    if (!id) {
+      return me.applyCookies(NextResponse.json({ error: "Entry id required." }, { status: 400 }));
+    }
+
+    const { data, error } = await me.supabase
+      .from("mood_entries")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", me.id)
+      .select("id");
+
+    if (error) return fail();
+    return data && data.length > 0
+      ? me.applyCookies(NextResponse.json({ ok: true }))
+      : me.applyCookies(NextResponse.json({ error: "Entry not found." }, { status: 404 }));
+  } catch {
+    return fail();
+  }
 }
