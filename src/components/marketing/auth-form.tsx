@@ -1,13 +1,11 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-password" | "reset-password" }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
-  const router = useRouter();
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -70,10 +68,9 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
       }
 
       if (mode === "get-started") {
-        router.push(data.needsVerification === false ? "/onboarding" : "/verify-email");
+        window.location.assign(data.needsVerification === false ? "/onboarding" : "/verify-email");
       } else if (mode === "sign-in") {
-        router.push(data.redirectTo || "/home");
-        router.refresh();
+        window.location.assign(data.redirectTo || "/home");
       } else {
         setError(
           mode === "forgot-password"

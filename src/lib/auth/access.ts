@@ -35,33 +35,53 @@ export async function requireUser() {
   const { supabase, user } = current;
   if (!user.email_confirmed_at) redirect("/verify-email");
 
-  let { data: accessRow } = await supabase
-    .from("user_access")
-    .select("id, user_id, role, account_status")
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!accessRow) {
-    const { data: createdAccess } = await supabase
+  let accessRow: { id: string; user_id: string; role: string; account_status: string } | null = null;
+  try {
+    const { data } = await supabase
       .from("user_access")
-      .upsert(
-        { user_id: user.id, role: "member", account_status: "active" },
-        { onConflict: "user_id", ignoreDuplicates: true },
-      )
       .select("id, user_id, role, account_status")
+      .eq("user_id", user.id)
       .maybeSingle();
-    accessRow = createdAccess;
+    accessRow = data;
+
+    if (!accessRow) {
+      const { data: createdAccess } = await supabase
+        .from("user_access")
+        .upsert(
+          { user_id: user.id, role: "member", account_status: "active" },
+          { onConflict: "user_id", ignoreDuplicates: true },
+        )
+        .select("id, user_id, role, account_status")
+        .maybeSingle();
+      accessRow = createdAccess;
+    }
+  } catch (error) {
+    console.error("[auth] user_access lookup failed:", error instanceof Error ? error.message : "unknown");
+    accessRow = null;
   }
 
   if (!accessRow || accessRow.account_status !== "active") {
     redirect("/sign-in?error=unavailable");
   }
 
-  const { data: profileRow } = await supabase
-    .from("profiles")
-    .select("id, user_id, handle, normalized_handle, onboarding_completed")
-    .eq("user_id", user.id)
-    .maybeSingle();
+  let profileRow: {
+    id: string;
+    user_id: string;
+    handle: string;
+    normalized_handle: string;
+    onboarding_completed: boolean;
+  } | null = null;
+  try {
+    const { data } = await supabase
+      .from("profiles")
+      .select("id, user_id, handle, normalized_handle, onboarding_completed")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    profileRow = data;
+  } catch (error) {
+    console.error("[auth] profiles lookup failed:", error instanceof Error ? error.message : "unknown");
+    profileRow = null;
+  }
 
   if (!profileRow?.onboarding_completed) {
     redirect("/onboarding");

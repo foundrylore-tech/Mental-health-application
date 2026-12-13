@@ -5,14 +5,20 @@ import { getRuntimeEnv } from "@/lib/runtime-env";
 import { getRequestOrigin } from "./origin";
 
 export function getSupabaseConfig() {
-  const url = getRuntimeEnv("SUPABASE_URL");
-  const anonKey = getRuntimeEnv("SUPABASE_ANON_KEY");
+  const url = getRuntimeEnv("SUPABASE_URL")?.trim();
+  const anonKey = getRuntimeEnv("SUPABASE_ANON_KEY")?.trim();
   return { url, anonKey };
 }
 
 export function hasSupabaseConfig(): boolean {
   const { url, anonKey } = getSupabaseConfig();
-  return Boolean(url && anonKey);
+  if (!url || !anonKey) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 function buildCookieOptions(options: CookieOptions, isHttps: boolean): CookieOptions & { partitioned?: boolean } {

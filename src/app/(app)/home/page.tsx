@@ -23,12 +23,15 @@ export default async function HomePage() {
       .limit(1)
       .maybeSingle();
 
-    if (data) {
-      latestEntry = {
-        id: data.id,
-        mood: data.mood,
-        createdAt: new Date(data.created_at),
-      };
+    if (data && typeof data.created_at === "string") {
+      const parsedDate = new Date(data.created_at);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        latestEntry = {
+          id: data.id,
+          mood: data.mood,
+          createdAt: parsedDate,
+        };
+      }
     }
   } catch {
     latestEntry = null;

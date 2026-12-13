@@ -30,12 +30,17 @@ export async function allowRateLimit(key: string, max: number, windowSeconds: nu
     return allowMemoryRateLimit(digest, max, windowSeconds);
   }
 
-  const result = await getDb().execute(
-    sql`INSERT INTO api_rate_limits (key, hit_count, window_started) VALUES (${digest}, 1, now()) ON CONFLICT (key) DO UPDATE SET hit_count = CASE WHEN api_rate_limits.window_started <= now() - (${windowSeconds} * interval '1 second') THEN 1 ELSE api_rate_limits.hit_count + 1 END, window_started = CASE WHEN api_rate_limits.window_started <= now() - (${windowSeconds} * interval '1 second') THEN now() ELSE api_rate_limits.window_started END RETURNING hit_count`,
-  );
-  const rows = result as unknown as { rows?: Array<{ hit_count: number }> };
-  const count = rows.rows?.[0]?.hit_count;
-  return typeof count === "number" && count <= max;
+  try {
+    const result = await getDb().execute(
+      sql`INSERT INTO api_rate_limits (key, hit_count, window_started) VALUES (${digest}, 1, now()) ON CONFLICT (key) DO UPDATE SET hit_count = CASE WHEN api_rate_limits.window_started <= now() - (${windowSeconds} * interval '1 second') THEN 1 ELSE api_rate_limits.hit_count + 1 END, window_started = CASE WHEN api_rate_limits.window_started <= now() - (${windowSeconds} * interval '1 second') THEN now() ELSE api_rate_limits.window_started END RETURNING hit_count`,
+    );
+    const rows = result as unknown as { rows?: Array<{ hit_count: number }> };
+    const count = rows.rows?.[0]?.hit_count;
+    return typeof count === "number" && count <= max;
+  } catch (error) {
+    console.warn("[rate-limit] falling back to memory store:", error instanceof Error ? error.message : "db error");
+    return allowMemoryRateLimit(digest, max, windowSeconds);
+  }
 }
 
 export function requestAddress(request: Request) {
