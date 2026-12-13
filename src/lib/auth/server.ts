@@ -7,11 +7,17 @@ import { getRuntimeEnv } from "@/lib/runtime-env";
 
 export function assertAuthRuntimeConfig() {
   if (process.env.NODE_ENV !== "production") return;
+  const problems: string[] = [];
   const secret = getRuntimeEnv("BETTER_AUTH_SECRET");
-  const baseURL = getRuntimeEnv("BETTER_AUTH_URL");
-  if (!secret || secret.length < 32 || !baseURL || !hasDatabaseConfig()) {
-    throw new Error("Production auth requires BETTER_AUTH_SECRET (32+ characters), BETTER_AUTH_URL, and a database connection.");
+  if (!secret) problems.push("BETTER_AUTH_SECRET is missing");
+  else if (secret.length < 32) problems.push(`BETTER_AUTH_SECRET is too short (${secret.length} chars, needs 32+)`);
+  if (!getRuntimeEnv("BETTER_AUTH_URL")) problems.push("BETTER_AUTH_URL is missing");
+  try {
+    if (!hasDatabaseConfig()) problems.push("no database connection (HYPERDRIVE binding or DATABASE_URL)");
+  } catch (error) {
+    problems.push(`database: ${error instanceof Error ? error.message : "unknown error"}`);
   }
+  if (problems.length) throw new Error(`Auth config problem: ${problems.join("; ")}`);
 }
 
 function createAuth() {

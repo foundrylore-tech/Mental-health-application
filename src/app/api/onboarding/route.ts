@@ -8,7 +8,7 @@ import { profiles, userConsents, userAccess } from "@/db/schema";
 import { normalizeHandle, validHandle } from "@/lib/handles";
 import { allowRateLimit } from "@/lib/rate-limit";
 export async function POST(request: Request) {
- try { assertAuthRuntimeConfig(); } catch { return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 }); }
+ try { assertAuthRuntimeConfig(); } catch (error) { console.error("[auth-config]", error instanceof Error ? error.message : error); return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 }); }
  const session = await auth.api.getSession({ headers: await headers() }); if (!session?.user.emailVerified) return NextResponse.json({ error: "Verify your email before continuing." }, { status: 401 });
  if (!await allowRateLimit(`onboarding:${session.user.id}`, 8, 3600)) return NextResponse.json({ error: "Too many attempts. Please wait before trying again." }, { status: 429 });
  const body = await request.json() as Record<string, unknown>; const handle = typeof body.handle === "string" ? body.handle.trim() : "";

@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import { assertAuthRuntimeConfig, auth } from "@/lib/auth/server";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 const handlers = toNextJsHandler(auth);
-export async function GET(request: Request) { try { assertAuthRuntimeConfig(); return handlers.GET(request); } catch { return NextResponse.json({ message: "Authentication is not configured." }, { status: 503 }); } }
+export async function GET(request: Request) { try { assertAuthRuntimeConfig(); return handlers.GET(request); } catch (error) { console.error("[auth-config]", error instanceof Error ? error.message : error); return NextResponse.json({ message: "Authentication is not configured." }, { status: 503 }); } }
 export async function POST(request: Request) {
-  try { assertAuthRuntimeConfig(); } catch { return NextResponse.json({ message: "Authentication is not configured." }, { status: 503 }); }
+  try { assertAuthRuntimeConfig(); } catch (error) { console.error("[auth-config]", error instanceof Error ? error.message : error); return NextResponse.json({ message: "Authentication is not configured." }, { status: 503 }); }
   if (new URL(request.url).pathname.endsWith("/sign-up/email")) {
     if (getRuntimeEnv("AUTH_SIGNUP_ENABLED") !== "true") return NextResponse.json({ message: "Registration is currently closed." }, { status: 403 });
     try {
