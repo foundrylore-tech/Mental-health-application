@@ -1,18 +1,25 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import * as schema from "./schema";
-import { getRuntimeEnv } from "@/lib/runtime-env";
+import { getHyperdriveConnectionString, getRuntimeEnv } from "@/lib/runtime-env";
 
 type Db = NodePgDatabase<typeof schema>;
 const globalForDb = globalThis as typeof globalThis & { __kalmaDb?: Db };
+const perRequest = new WeakMap<object, Db>();
 
-/** Per-request scope key; undefined in standard Node.js runtime. */
+/** Per-request scope key; undefined when running outside a Cloudflare Worker. */
 export function requestKey(): object | undefined {
-  return undefined;
+  try {
+    return getCloudflareContext().ctx as unknown as object;
+  } catch {
+    return undefined;
+  }
 }
 
 function connectionString(): string | undefined {
-  return getRuntimeEnv("DATABASE_URL");
+  // On Workers this requires HYPERDRIVE and intentionally fails closed if its binding is missing.
+  return getHyperdriveConnectionString() ?? getRuntimeEnv("DATABASE_URL");
 }
 
 export function hasDatabaseConfig(): boolean {
@@ -80,26 +87,29 @@ function createDb(): Db {
   if (!url) {
     return createMockDb();
   }
-  try {
-    return drizzle(
-      new Pool({
-        connectionString: url,
-        max: 5,
-        idleTimeoutMillis: 5_000,
-        connectionTimeoutMillis: 10_000,
-      }),
-      { schema }
-    );
-  } catch {
-    return createMockDb();
-  }
+  return drizzle(
+    new Pool({
+      connectionString: url,
+      max: 5,
+      idleTimeoutMillis: 5_000,
+      connectionTimeoutMillis: 10_000,
+    }),
+    { schema }
+  );
 }
 
 export function getDb(): Db {
-  return (globalForDb.__kalmaDb ??= createDb());
+  const key = requestKey();
+  if (!key) return (globalForDb.__kalmaDb ??= createDb());
+  let db = perRequest.get(key);
+  if (!db) {
+    db = createDb();
+    perRequest.set(key, db);
+  }
+  return db;
 }
 
-/** `import { db } from "@/db"` remains supported; connection is lazy. */
+/** `import { db } from "@/db"` remains supported; connection is request-lazy. */
 export const db: Db = new Proxy({} as Db, {
   get(_target, property) {
     const instance = getDb();

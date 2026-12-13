@@ -1,6 +1,8 @@
+/// <reference types="@cloudflare/workers-types" />
+
 declare global {
   interface CloudflareEnv {
-    HYPERDRIVE?: { connectionString?: string };
+    HYPERDRIVE?: Hyperdrive;
   }
 }
 
