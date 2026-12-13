@@ -1,4 +1,5 @@
 -- KALMA Supabase PostgreSQL Schema with Row Level Security (RLS)
+-- Safe for BOTH fresh Supabase databases and upgrades from Phase 3/4 Better Auth tables.
 -- Run this in the Supabase SQL Editor (Dashboard -> SQL Editor -> New query).
 -- Works with Supabase Auth (auth.users) and enforces per-user ownership via auth.uid().
 
@@ -13,6 +14,94 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT profiles_handle_format CHECK (normalized_handle ~ '^[a-z][a-z0-9_]{2,19}$')
 );
+
+DO $$
+DECLARE
+  v_id_type text;
+  v_user_id_type text;
+  v_created_type text;
+  v_updated_type text;
+  v_rec record;
+BEGIN
+  SELECT data_type INTO v_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'id';
+
+  SELECT data_type INTO v_user_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'user_id';
+
+  IF v_id_type = 'text' OR v_user_id_type = 'text' THEN
+    FOR v_rec IN
+      SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'profiles'
+    LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.profiles', v_rec.policyname);
+    END LOOP;
+
+    FOR v_rec IN
+      SELECT conname FROM pg_constraint WHERE conrelid = 'public.profiles'::regclass AND contype = 'f'
+    LOOP
+      EXECUTE format('ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS %I', v_rec.conname);
+    END LOOP;
+
+    DELETE FROM public.profiles p
+    WHERE CASE
+      WHEN p.user_id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        THEN NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.user_id::text::uuid)
+      ELSE true
+    END;
+
+    IF v_id_type = 'text' THEN
+      ALTER TABLE public.profiles ALTER COLUMN id DROP DEFAULT;
+      ALTER TABLE public.profiles
+        ALTER COLUMN id TYPE uuid USING (
+          CASE
+            WHEN id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN id::uuid
+            ELSE gen_random_uuid()
+          END
+        );
+    END IF;
+    ALTER TABLE public.profiles ALTER COLUMN id SET DEFAULT gen_random_uuid();
+
+    IF v_user_id_type = 'text' THEN
+      ALTER TABLE public.profiles ALTER COLUMN user_id TYPE uuid USING user_id::uuid;
+    END IF;
+
+    SELECT data_type INTO v_created_type
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'created_at';
+    IF v_created_type = 'timestamp without time zone' THEN
+      ALTER TABLE public.profiles ALTER COLUMN created_at TYPE timestamptz USING created_at AT TIME ZONE 'UTC';
+    END IF;
+
+    SELECT data_type INTO v_updated_type
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'updated_at';
+    IF v_updated_type = 'timestamp without time zone' THEN
+      ALTER TABLE public.profiles ALTER COLUMN updated_at TYPE timestamptz USING updated_at AT TIME ZONE 'UTC';
+    END IF;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.profiles'::regclass
+      AND contype = 'f'
+      AND confrelid = 'auth.users'::regclass
+  ) THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_user_id_auth_fk
+      FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.profiles'::regclass AND conname = 'profiles_handle_format'
+  ) THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_handle_format
+      CHECK (normalized_handle ~ '^[a-z][a-z0-9_]{2,19}$');
+  END IF;
+END $$;
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
@@ -63,6 +152,103 @@ CREATE TABLE IF NOT EXISTS public.user_access (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+DO $$
+DECLARE
+  v_id_type text;
+  v_user_id_type text;
+  v_created_type text;
+  v_updated_type text;
+  v_rec record;
+BEGIN
+  SELECT data_type INTO v_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'user_access' AND column_name = 'id';
+
+  SELECT data_type INTO v_user_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'user_access' AND column_name = 'user_id';
+
+  IF v_id_type = 'text' OR v_user_id_type = 'text' THEN
+    FOR v_rec IN
+      SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'user_access'
+    LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.user_access', v_rec.policyname);
+    END LOOP;
+
+    FOR v_rec IN
+      SELECT conname FROM pg_constraint WHERE conrelid = 'public.user_access'::regclass AND contype = 'f'
+    LOOP
+      EXECUTE format('ALTER TABLE public.user_access DROP CONSTRAINT IF EXISTS %I', v_rec.conname);
+    END LOOP;
+
+    DELETE FROM public.user_access ua
+    WHERE CASE
+      WHEN ua.user_id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        THEN NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = ua.user_id::text::uuid)
+      ELSE true
+    END;
+
+    IF v_id_type = 'text' THEN
+      ALTER TABLE public.user_access ALTER COLUMN id DROP DEFAULT;
+      ALTER TABLE public.user_access
+        ALTER COLUMN id TYPE uuid USING (
+          CASE
+            WHEN id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN id::uuid
+            ELSE gen_random_uuid()
+          END
+        );
+    END IF;
+    ALTER TABLE public.user_access ALTER COLUMN id SET DEFAULT gen_random_uuid();
+
+    IF v_user_id_type = 'text' THEN
+      ALTER TABLE public.user_access ALTER COLUMN user_id TYPE uuid USING user_id::uuid;
+    END IF;
+
+    SELECT data_type INTO v_created_type
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'user_access' AND column_name = 'created_at';
+    IF v_created_type = 'timestamp without time zone' THEN
+      ALTER TABLE public.user_access ALTER COLUMN created_at TYPE timestamptz USING created_at AT TIME ZONE 'UTC';
+    END IF;
+
+    SELECT data_type INTO v_updated_type
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'user_access' AND column_name = 'updated_at';
+    IF v_updated_type = 'timestamp without time zone' THEN
+      ALTER TABLE public.user_access ALTER COLUMN updated_at TYPE timestamptz USING updated_at AT TIME ZONE 'UTC';
+    END IF;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_access'::regclass
+      AND contype = 'f'
+      AND confrelid = 'auth.users'::regclass
+  ) THEN
+    ALTER TABLE public.user_access
+      ADD CONSTRAINT user_access_user_id_auth_fk
+      FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_access'::regclass AND conname = 'user_access_role_check'
+  ) THEN
+    ALTER TABLE public.user_access
+      ADD CONSTRAINT user_access_role_check
+      CHECK (role IN ('member', 'moderator', 'admin'));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_access'::regclass AND conname = 'user_access_status_check'
+  ) THEN
+    ALTER TABLE public.user_access
+      ADD CONSTRAINT user_access_status_check
+      CHECK (account_status IN ('active', 'suspended'));
+  END IF;
+END $$;
+
 ALTER TABLE public.user_access ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "user_access_select_own" ON public.user_access;
@@ -91,6 +277,86 @@ CREATE TABLE IF NOT EXISTS public.user_consents (
   accepted_at timestamptz NOT NULL DEFAULT now()
 );
 
+DO $$
+DECLARE
+  v_id_type text;
+  v_user_id_type text;
+  v_accepted_type text;
+  v_rec record;
+BEGIN
+  SELECT data_type INTO v_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'user_consents' AND column_name = 'id';
+
+  SELECT data_type INTO v_user_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'user_consents' AND column_name = 'user_id';
+
+  IF v_id_type = 'text' OR v_user_id_type = 'text' THEN
+    FOR v_rec IN
+      SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'user_consents'
+    LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.user_consents', v_rec.policyname);
+    END LOOP;
+
+    FOR v_rec IN
+      SELECT conname FROM pg_constraint WHERE conrelid = 'public.user_consents'::regclass AND contype = 'f'
+    LOOP
+      EXECUTE format('ALTER TABLE public.user_consents DROP CONSTRAINT IF EXISTS %I', v_rec.conname);
+    END LOOP;
+
+    DELETE FROM public.user_consents uc
+    WHERE CASE
+      WHEN uc.user_id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        THEN NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = uc.user_id::text::uuid)
+      ELSE true
+    END;
+
+    IF v_id_type = 'text' THEN
+      ALTER TABLE public.user_consents ALTER COLUMN id DROP DEFAULT;
+      ALTER TABLE public.user_consents
+        ALTER COLUMN id TYPE uuid USING (
+          CASE
+            WHEN id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN id::uuid
+            ELSE gen_random_uuid()
+          END
+        );
+    END IF;
+    ALTER TABLE public.user_consents ALTER COLUMN id SET DEFAULT gen_random_uuid();
+
+    IF v_user_id_type = 'text' THEN
+      ALTER TABLE public.user_consents ALTER COLUMN user_id TYPE uuid USING user_id::uuid;
+    END IF;
+
+    SELECT data_type INTO v_accepted_type
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'user_consents' AND column_name = 'accepted_at';
+    IF v_accepted_type = 'timestamp without time zone' THEN
+      ALTER TABLE public.user_consents ALTER COLUMN accepted_at TYPE timestamptz USING accepted_at AT TIME ZONE 'UTC';
+    END IF;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_consents'::regclass
+      AND contype = 'f'
+      AND confrelid = 'auth.users'::regclass
+  ) THEN
+    ALTER TABLE public.user_consents
+      ADD CONSTRAINT user_consents_user_id_auth_fk
+      FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_consents'::regclass AND conname = 'user_consents_policy_type_check'
+  ) THEN
+    ALTER TABLE public.user_consents
+      ADD CONSTRAINT user_consents_policy_type_check
+      CHECK (policy_type IN ('terms', 'privacy', 'community_guidelines', 'age_18_plus'));
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS user_consents_user_id_idx
   ON public.user_consents (user_id);
 
@@ -116,6 +382,78 @@ CREATE TABLE IF NOT EXISTS public.mood_entries (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+DO $$
+DECLARE
+  v_id_type text;
+  v_user_id_type text;
+  v_rec record;
+BEGIN
+  SELECT data_type INTO v_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'mood_entries' AND column_name = 'id';
+
+  SELECT data_type INTO v_user_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'mood_entries' AND column_name = 'user_id';
+
+  IF v_id_type = 'text' OR v_user_id_type = 'text' THEN
+    FOR v_rec IN
+      SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'mood_entries'
+    LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.mood_entries', v_rec.policyname);
+    END LOOP;
+
+    FOR v_rec IN
+      SELECT conname FROM pg_constraint WHERE conrelid = 'public.mood_entries'::regclass AND contype = 'f'
+    LOOP
+      EXECUTE format('ALTER TABLE public.mood_entries DROP CONSTRAINT IF EXISTS %I', v_rec.conname);
+    END LOOP;
+
+    DELETE FROM public.mood_entries me
+    WHERE CASE
+      WHEN me.user_id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        THEN NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = me.user_id::text::uuid)
+      ELSE true
+    END;
+
+    IF v_id_type = 'text' THEN
+      ALTER TABLE public.mood_entries ALTER COLUMN id DROP DEFAULT;
+      ALTER TABLE public.mood_entries
+        ALTER COLUMN id TYPE uuid USING (
+          CASE
+            WHEN id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN id::uuid
+            ELSE gen_random_uuid()
+          END
+        );
+    END IF;
+    ALTER TABLE public.mood_entries ALTER COLUMN id SET DEFAULT gen_random_uuid();
+
+    IF v_user_id_type = 'text' THEN
+      ALTER TABLE public.mood_entries ALTER COLUMN user_id TYPE uuid USING user_id::uuid;
+    END IF;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.mood_entries'::regclass
+      AND contype = 'f'
+      AND confrelid = 'auth.users'::regclass
+  ) THEN
+    ALTER TABLE public.mood_entries
+      ADD CONSTRAINT mood_entries_user_id_auth_fk
+      FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.mood_entries'::regclass AND conname = 'mood_entries_mood_check'
+  ) THEN
+    ALTER TABLE public.mood_entries
+      ADD CONSTRAINT mood_entries_mood_check
+      CHECK (mood IN ('really-hard', 'low', 'okay', 'good', 'great'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS mood_entries_user_created_idx
   ON public.mood_entries (user_id, created_at DESC);
@@ -164,3 +502,25 @@ CREATE TRIGGER trg_mood_entries_timestamps
   BEFORE UPDATE ON public.mood_entries
   FOR EACH ROW
   EXECUTE FUNCTION public.preserve_mood_entry_timestamps();
+
+-- 5. Least-privilege grants for Supabase Data API roles
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+REVOKE ALL ON public.profiles, public.user_access, public.user_consents, public.mood_entries FROM anon;
+GRANT SELECT, INSERT, UPDATE ON public.profiles TO authenticated;
+GRANT SELECT, INSERT ON public.user_access TO authenticated;
+GRANT SELECT, INSERT ON public.user_consents TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.mood_entries TO authenticated;
+
+-- 6. Lock down legacy Phase 3/4 Better Auth / rate-limit tables if present in public schema
+DO $$
+DECLARE
+  v_tbl text;
+BEGIN
+  FOREACH v_tbl IN ARRAY ARRAY['user', 'session', 'account', 'verification', 'rate_limit', 'api_rate_limits']
+  LOOP
+    IF to_regclass(format('public.%I', v_tbl)) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', v_tbl);
+      EXECUTE format('REVOKE ALL ON public.%I FROM anon, authenticated', v_tbl);
+    END IF;
+  END LOOP;
+END $$;
