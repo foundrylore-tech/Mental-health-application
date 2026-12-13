@@ -1,11 +1,13 @@
-import { ChevronRight, Info, LifeBuoy, ScrollText, ShieldCheck, FileText, Scale, type LucideIcon } from "lucide-react";
+import { ChevronRight, Info, LifeBuoy, ScrollText, ShieldAlert, ShieldCheck, FileText, Scale, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ThemeSelector } from "@/components/layout/theme-menu";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { requireUser } from "@/lib/auth/access";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "More", robots: { index: false } };
 
 const links: { href: string; label: string; note: string; icon: LucideIcon }[] = [
@@ -28,12 +30,31 @@ const later = [
   "Play",
 ];
 
-export default function MorePage() {
+export default async function MorePage() {
+  const current = await requireUser();
+  const isModerator = current.access.role === "moderator" || current.access.role === "admin";
+
   return (
     <div className="mx-auto w-full max-w-[672px]">
       <PageHeader eyebrow="More" title="Settings & information" description="Make Kalma comfortable for you, and find help any time." />
 
       <div className="flex flex-col gap-6">
+        {isModerator ? (
+          <Card as="section" aria-labelledby="moderation-heading" padding="sm">
+            <h2 id="moderation-heading" className="px-3 pb-1 pt-2 text-h3 font-semibold">
+              Community safety
+            </h2>
+            <Link href="/moderation" className="flex min-h-14 items-center gap-3 rounded-control px-3 hover:bg-sunken">
+              <ShieldAlert className="size-5 shrink-0 text-sky" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Moderation dashboard</span>
+                <span className="block text-sm text-ink-faint">Review community reports and safety actions</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-ink-faint" aria-hidden="true" />
+            </Link>
+          </Card>
+        ) : null}
+
         <Card as="section" aria-labelledby="appearance-heading">
           <CardTitle as="h2" id="appearance-heading">
             Appearance

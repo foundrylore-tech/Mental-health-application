@@ -1,4 +1,4 @@
-import { BookHeart, Home, LifeBuoy, MoreHorizontal, Users, Wind, type LucideIcon } from "lucide-react";
+import { BookHeart, Home, LifeBuoy, MoreHorizontal, ShieldAlert, Users, Wind, type LucideIcon } from "lucide-react";
 
 export type AppNavItem = {
   href: string;
@@ -28,6 +28,13 @@ export const bottomNav: AppNavItem[] = [...primaryNav, moreNav];
 export const sidebarSecondaryNav: AppNavItem[] = [
   { href: "/support", label: "Support Center", icon: LifeBuoy, match: ["/support"] },
 ];
+
+export const moderationNav: AppNavItem = {
+  href: "/moderation",
+  label: "Moderation",
+  icon: ShieldAlert,
+  match: ["/moderation"],
+};
 
 export function isActive(pathname: string, item: AppNavItem) {
   return item.match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { bottomNav, isActive, moreNav, primaryNav, sidebarSecondaryNav, type AppNavItem } from "@/lib/navigation";
+import { bottomNav, isActive, moderationNav, moreNav, primaryNav, sidebarSecondaryNav, type AppNavItem } from "@/lib/navigation";
 import { cn } from "@/lib/cn";
 
 /** Fixed bottom navigation for phones and tablets (< 1024px). */
@@ -66,8 +66,10 @@ function SidebarLink({ item, pathname }: { item: AppNavItem; pathname: string })
 }
 
 /** Left sidebar navigation for desktop (≥ 1024px). */
-export function SidebarNav() {
+export function SidebarNav({ role = "member" }: { role?: "member" | "moderator" | "admin" }) {
   const pathname = usePathname();
+  const isMod = role === "moderator" || role === "admin";
+  const secondaryLinks = isMod ? [moderationNav, ...sidebarSecondaryNav, moreNav] : [...sidebarSecondaryNav, moreNav];
 
   return (
     <nav aria-label="Primary" className="flex flex-col gap-6">
@@ -81,7 +83,7 @@ export function SidebarNav() {
       <div>
         <p className="mb-1.5 px-3.5 text-xs font-semibold uppercase tracking-wider text-ink-faint">Help &amp; account</p>
         <ul className="flex flex-col gap-1">
-          {[...sidebarSecondaryNav, moreNav].map((item) => (
+          {secondaryLinks.map((item) => (
             <li key={item.href}>
               <SidebarLink item={item} pathname={pathname} />
             </li>

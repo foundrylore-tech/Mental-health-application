@@ -646,3 +646,17 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+
+-- 7. Phase 6: Community, Peer Interaction & Moderation
+-- Authoritative, idempotent DDL + triggers + SECURITY DEFINER helpers + RLS policies
+-- are maintained in `docs/supabase-phase6-community.sql` so existing deployments
+-- can apply Phase 6 additively after Phases 1-5:
+--   - public.community_posts (UUID PK, author_id -> auth.users(id), status: approved|hidden|removed|deleted)
+--   - public.community_comments (UUID PK, post_id -> community_posts(id), author_id -> auth.users(id))
+--   - public.community_reactions (UUID PK, UNIQUE(post_id, user_id), 4 supportive reaction types)
+--   - public.user_blocks (UUID PK, CHECK(blocker_id <> blocked_id), UNIQUE(blocker_id, blocked_id))
+--   - public.community_reports (UUID PK, partial unique open report per reporter+target)
+--   - public.moderation_actions (UUID PK, append-only audit trail via perform_moderation_action RPC)
+-- Private tables (`journal_entries`, `mood_entries`, `user_consents`, `profiles` emails) remain
+-- strictly isolated and are never joined or exposed by Community or Moderation policies/RPCs.
+

@@ -1,25 +1,23 @@
-import { Users } from "lucide-react";
 import type { Metadata } from "next";
-import { ComingSoon } from "@/components/app/coming-soon";
+import { CommunityWorkspace } from "@/components/app/community-workspace";
+import { requireUser } from "@/lib/auth/access";
+import { hasPostGuidelinesConfirmation } from "@/lib/community/server";
 
-export const metadata: Metadata = { title: "Community", robots: { index: false } };
+export const dynamic = "force-dynamic";
 
-export default function CommunityPage() {
+export const metadata: Metadata = {
+  title: "Community",
+  robots: { index: false, follow: false },
+};
+
+export default async function CommunityPage() {
+  const current = await requireUser();
+  const initialGuidelinesConfirmed = await hasPostGuidelinesConfirmation(current.supabase, current.user.id);
+
   return (
-    <ComingSoon
-      eyebrow="Community"
-      title="Community"
-      tone="sky"
-      description="Kind, moderated conversations with people who understand."
-      icon={<Users />}
-      emptyTitle="The community isn't open yet"
-      emptyDescription="We're building it carefully, with reporting, blocking and content warnings in place before anyone posts."
-      planned={[
-        "Pseudonymous posts and replies",
-        "Topic spaces for everyday struggles and small wins",
-        "Reporting, blocking, and moderator review",
-        "Content warnings for sensitive topics",
-      ]}
+    <CommunityWorkspace
+      viewerHandle={current.profile.handle}
+      initialGuidelinesConfirmed={initialGuidelinesConfirmed}
     />
   );
 }

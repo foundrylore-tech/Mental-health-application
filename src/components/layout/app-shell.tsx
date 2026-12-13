@@ -12,7 +12,15 @@ import { SignOutButton } from "./sign-out-button";
  * - < 1024px: sticky top header (brand + urgent help + theme) and fixed bottom nav.
  * - ≥ 1024px: persistent left sidebar; content in a readable column. Max shell width 1120px.
  */
-export function AppShell({ children, handle }: { children: ReactNode; handle: string }) {
+export function AppShell({
+  children,
+  handle,
+  role = "member",
+}: {
+  children: ReactNode;
+  handle: string;
+  role?: "member" | "moderator" | "admin";
+}) {
   return (
     <div className="min-h-dvh">
       <div className="mx-auto flex w-full max-w-[1120px]">
@@ -20,7 +28,7 @@ export function AppShell({ children, handle }: { children: ReactNode; handle: st
         <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between border-r border-line px-4 py-6 lg:flex">
           <div className="flex flex-col gap-8 overflow-y-auto">
             <WordmarkLink href="/home" className="px-2" />
-            <SidebarNav />
+            <SidebarNav role={role} />
           </div>
           <div className="flex flex-col gap-3">
             <UrgentHelp variant="block" />
