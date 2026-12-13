@@ -4,7 +4,13 @@ import { eq } from "drizzle-orm";
 import { auth } from "./server";
 import { getDb } from "@/db";
 import { userAccess, profiles } from "@/db/schema";
-export async function getCurrentUser() { return auth.api.getSession({ headers: await headers() }); }
+export async function getCurrentUser() {
+  try {
+    return await auth.api.getSession({ headers: await headers() });
+  } catch {
+    return null;
+  }
+}
 export async function requireUser() {
   const session = await getCurrentUser(); if (!session) redirect("/sign-in");
   const db = getDb();
