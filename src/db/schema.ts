@@ -4,3 +4,4 @@ export * from "./modules/user-access";
 export * from "./modules/consents";
 export * from "./modules/api-rate-limits";
 export * from "./modules/mood-entries";
+export * from "./modules/journal-entries";

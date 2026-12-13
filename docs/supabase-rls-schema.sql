@@ -503,15 +503,137 @@ CREATE TRIGGER trg_mood_entries_timestamps
   FOR EACH ROW
   EXECUTE FUNCTION public.preserve_mood_entry_timestamps();
 
--- 5. Least-privilege grants for Supabase Data API roles
+-- 5. Journal Entries (private encrypted reflections, isolated via RLS)
+CREATE TABLE IF NOT EXISTS public.journal_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  ciphertext text NOT NULL,
+  iv text NOT NULL,
+  auth_tag text NOT NULL,
+  encryption_key_version text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+DO $$
+DECLARE
+  v_id_type text;
+  v_user_id_type text;
+  v_rec record;
+BEGIN
+  SELECT data_type INTO v_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'journal_entries' AND column_name = 'id';
+
+  SELECT data_type INTO v_user_id_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public' AND table_name = 'journal_entries' AND column_name = 'user_id';
+
+  IF v_id_type = 'text' OR v_user_id_type = 'text' THEN
+    FOR v_rec IN
+      SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'journal_entries'
+    LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.journal_entries', v_rec.policyname);
+    END LOOP;
+
+    FOR v_rec IN
+      SELECT conname FROM pg_constraint WHERE conrelid = 'public.journal_entries'::regclass AND contype = 'f'
+    LOOP
+      EXECUTE format('ALTER TABLE public.journal_entries DROP CONSTRAINT IF EXISTS %I', v_rec.conname);
+    END LOOP;
+
+    DELETE FROM public.journal_entries je
+    WHERE CASE
+      WHEN je.user_id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        THEN NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = je.user_id::text::uuid)
+      ELSE true
+    END;
+
+    IF v_id_type = 'text' THEN
+      ALTER TABLE public.journal_entries ALTER COLUMN id DROP DEFAULT;
+      ALTER TABLE public.journal_entries
+        ALTER COLUMN id TYPE uuid USING (
+          CASE
+            WHEN id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN id::uuid
+            ELSE gen_random_uuid()
+          END
+        );
+    END IF;
+    ALTER TABLE public.journal_entries ALTER COLUMN id SET DEFAULT gen_random_uuid();
+
+    IF v_user_id_type = 'text' THEN
+      ALTER TABLE public.journal_entries ALTER COLUMN user_id TYPE uuid USING user_id::uuid;
+    END IF;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.journal_entries'::regclass
+      AND contype = 'f'
+      AND confrelid = 'auth.users'::regclass
+  ) THEN
+    ALTER TABLE public.journal_entries
+      ADD CONSTRAINT journal_entries_user_id_auth_fk
+      FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS journal_entries_user_created_idx
+  ON public.journal_entries (user_id, created_at DESC);
+
+ALTER TABLE public.journal_entries ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "journal_entries_select_own" ON public.journal_entries;
+CREATE POLICY "journal_entries_select_own"
+  ON public.journal_entries FOR SELECT
+  TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "journal_entries_insert_own" ON public.journal_entries;
+CREATE POLICY "journal_entries_insert_own"
+  ON public.journal_entries FOR INSERT
+  TO authenticated
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "journal_entries_update_own" ON public.journal_entries;
+CREATE POLICY "journal_entries_update_own"
+  ON public.journal_entries FOR UPDATE
+  TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "journal_entries_delete_own" ON public.journal_entries;
+CREATE POLICY "journal_entries_delete_own"
+  ON public.journal_entries FOR DELETE
+  TO authenticated
+  USING (auth.uid() = user_id);
+
+CREATE OR REPLACE FUNCTION public.preserve_journal_entry_timestamps()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.created_at = OLD.created_at;
+  NEW.updated_at = GREATEST(now(), OLD.updated_at + interval '1 millisecond');
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_journal_entries_timestamps ON public.journal_entries;
+CREATE TRIGGER trg_journal_entries_timestamps
+  BEFORE UPDATE ON public.journal_entries
+  FOR EACH ROW
+  EXECUTE FUNCTION public.preserve_journal_entry_timestamps();
+
+-- 6. Least-privilege grants & lockdown of legacy Better Auth tables
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-REVOKE ALL ON public.profiles, public.user_access, public.user_consents, public.mood_entries FROM anon;
+REVOKE ALL ON public.profiles, public.user_access, public.user_consents, public.mood_entries, public.journal_entries FROM anon;
 GRANT SELECT, INSERT, UPDATE ON public.profiles TO authenticated;
 GRANT SELECT, INSERT ON public.user_access TO authenticated;
 GRANT SELECT, INSERT ON public.user_consents TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mood_entries TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.journal_entries TO authenticated;
 
--- 6. Lock down legacy Phase 3/4 Better Auth / rate-limit tables if present in public schema
 DO $$
 DECLARE
   v_tbl text;
