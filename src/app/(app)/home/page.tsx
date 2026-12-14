@@ -1,6 +1,7 @@
-import { ArrowRight, Leaf, ShieldAlert } from "lucide-react";
+import { ArrowRight, Leaf, ShieldAlert, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AccountWarningsBanner } from "@/components/app/account-warnings-banner";
 import { MoodCheckin } from "@/components/app/mood-checkin";
 import { Avatar } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
@@ -56,6 +57,8 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <AccountWarningsBanner className="mb-5" />
+
       <div className="grid gap-5 lg:grid-cols-5">
         <div className="lg:col-span-3">
           <MoodCheckin />
@@ -88,6 +91,22 @@ export default async function HomePage() {
             )}
             <Link href="/mood" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-4")}>
               View mood history
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Card>
+
+          <Card as="section" variant="tinted" tone="lavender" aria-labelledby="circles-home-heading">
+            <span className="mb-3 inline-flex size-10 items-center justify-center rounded-full bg-surface/70 text-lavender-ink">
+              <Users className="size-5" aria-hidden="true" />
+            </span>
+            <CardTitle as="h2" id="circles-home-heading" className="text-lg text-lavender-ink">
+              Support Circles
+            </CardTitle>
+            <CardDescription className="mt-1.5 text-lavender-ink/90">
+              Join a small, topic-based group of up to 12 peers when you want calmer, smaller conversations.
+            </CardDescription>
+            <Link href="/support-circles" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-4")}>
+              Explore circles
               <ArrowRight aria-hidden="true" />
             </Link>
           </Card>

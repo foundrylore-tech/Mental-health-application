@@ -2,7 +2,6 @@ import { isValidUuid } from "@/lib/community/constants";
 import {
   authorizeCommunityUser,
   failPrivate,
-  fetchPublicHandlesMap,
   hasOnlyAllowedKeys,
   isRecord,
   jsonPrivate,
@@ -13,9 +12,9 @@ import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
 
-type BlockRow = {
+type BlockRpcRow = {
   id: string;
-  blocked_id: string;
+  handle: string;
   created_at: string;
 };
 
@@ -30,25 +29,15 @@ export async function GET(request: Request) {
       );
     }
 
-    const { data, error } = await me.supabase
-      .from("user_blocks")
-      .select("id, blocked_id, created_at")
-      .eq("blocker_id", me.id)
-      .order("created_at", { ascending: false });
-
+    const { data, error } = await me.supabase.rpc("get_my_blocked_members");
     if (error) return me.applyCookies(failPrivate());
 
-    const rows = (data ?? []) as BlockRow[];
-    const handles = await fetchPublicHandlesMap(
-      me.supabase,
-      rows.map((r) => r.blocked_id),
-    );
-
+    const rows = (Array.isArray(data) ? data : []) as BlockRpcRow[];
     return me.applyCookies(
       jsonPrivate({
         blocks: rows.map((row) => ({
           id: row.id,
-          handle: handles.get(row.blocked_id) ?? "kalma_member",
+          handle: row.handle || "kalma_member",
           createdAt: row.created_at,
         })),
       }),
@@ -84,77 +73,62 @@ export async function POST(request: Request) {
       return me.applyCookies(jsonPrivate({ error: "Invalid block payload." }, { status: 400 }));
     }
 
-    let targetUserId: string | null = null;
+    let pPostId: string | null = null;
+    let pCommentId: string | null = null;
+    let pHandle: string | null = null;
 
     if (body.postId !== undefined) {
       if (!isValidUuid(body.postId)) {
         return me.applyCookies(jsonPrivate({ error: "Valid post id is required." }, { status: 400 }));
       }
-      const { data: postRow, error } = await me.supabase
-        .from("community_posts")
-        .select("author_id")
-        .eq("id", body.postId.trim())
-        .maybeSingle();
-      if (error) return me.applyCookies(failPrivate());
-      targetUserId = (postRow?.author_id as string | undefined) ?? null;
+      pPostId = body.postId.trim();
     } else if (body.commentId !== undefined) {
       if (!isValidUuid(body.commentId)) {
         return me.applyCookies(jsonPrivate({ error: "Valid comment id is required." }, { status: 400 }));
       }
-      const { data: commentRow, error } = await me.supabase
-        .from("community_comments")
-        .select("author_id")
-        .eq("id", body.commentId.trim())
-        .maybeSingle();
-      if (error) return me.applyCookies(failPrivate());
-      targetUserId = (commentRow?.author_id as string | undefined) ?? null;
+      pCommentId = body.commentId.trim();
     } else if (body.handle !== undefined) {
       if (typeof body.handle !== "string" || !validHandle(body.handle.trim())) {
         return me.applyCookies(jsonPrivate({ error: "Valid member handle is required." }, { status: 400 }));
       }
-      const { data: resolvedId, error } = await me.supabase.rpc("resolve_user_id_by_handle", {
-        target_handle: body.handle.trim(),
-      });
-      if (error) return me.applyCookies(failPrivate());
-      targetUserId = typeof resolvedId === "string" ? resolvedId : null;
+      pHandle = body.handle.trim();
     } else {
       return me.applyCookies(
         jsonPrivate({ error: "Provide a member handle, post, or comment to block." }, { status: 400 }),
       );
     }
 
-    if (!targetUserId) {
-      return me.applyCookies(jsonPrivate({ error: "Member not found." }, { status: 404 }));
-    }
-
-    if (targetUserId === me.id) {
-      return me.applyCookies(jsonPrivate({ error: "You cannot block yourself." }, { status: 400 }));
-    }
-
-    const { data, error } = await me.supabase
-      .from("user_blocks")
-      .insert({
-        blocker_id: me.id,
-        blocked_id: targetUserId,
-      })
-      .select("id, blocked_id, created_at")
-      .single();
+    const { data, error } = await me.supabase.rpc("block_community_member", {
+      p_post_id: pPostId,
+      p_comment_id: pCommentId,
+      p_handle: pHandle,
+    });
 
     if (error) {
-      if (error.code === "23505") {
+      const msg = error.message || "";
+      if (error.code === "23505" || /already blocked/i.test(msg)) {
         return me.applyCookies(jsonPrivate({ error: "You have already blocked this member." }, { status: 409 }));
+      }
+      if (/yourself/i.test(msg)) {
+        return me.applyCookies(jsonPrivate({ error: "You cannot block yourself." }, { status: 400 }));
+      }
+      if (/not found/i.test(msg)) {
+        return me.applyCookies(jsonPrivate({ error: "Member not found." }, { status: 404 }));
       }
       return me.applyCookies(failPrivate());
     }
 
-    const handles = await fetchPublicHandlesMap(me.supabase, [targetUserId]);
+    const rows = (Array.isArray(data) ? data : [data]) as BlockRpcRow[];
+    const row = rows[0];
+    if (!row) return me.applyCookies(failPrivate());
+
     return me.applyCookies(
       jsonPrivate(
         {
           block: {
-            id: data.id,
-            handle: handles.get(targetUserId) ?? "kalma_member",
-            createdAt: data.created_at,
+            id: row.id,
+            handle: row.handle || "kalma_member",
+            createdAt: row.created_at,
           },
         },
         { status: 201 },
@@ -188,14 +162,12 @@ export async function DELETE(request: Request) {
       if (!isValidUuid(blockId)) {
         return me.applyCookies(jsonPrivate({ error: "Valid block id is required." }, { status: 400 }));
       }
-      const { data, error } = await me.supabase
-        .from("user_blocks")
-        .delete()
-        .eq("id", blockId.trim())
-        .eq("blocker_id", me.id)
-        .select("id");
+      const { data, error } = await me.supabase.rpc("unblock_community_member", {
+        p_block_id: blockId.trim(),
+        p_handle: null,
+      });
       if (error) return me.applyCookies(failPrivate());
-      if (!data || data.length === 0) {
+      if (data !== true) {
         return me.applyCookies(jsonPrivate({ error: "Block entry not found." }, { status: 404 }));
       }
       return me.applyCookies(jsonPrivate({ ok: true }));
@@ -205,21 +177,12 @@ export async function DELETE(request: Request) {
       if (!validHandle(handle.trim())) {
         return me.applyCookies(jsonPrivate({ error: "Valid member handle is required." }, { status: 400 }));
       }
-      const { data: resolvedId, error: rpcError } = await me.supabase.rpc("resolve_user_id_by_handle", {
-        target_handle: handle.trim(),
+      const { data, error } = await me.supabase.rpc("unblock_community_member", {
+        p_block_id: null,
+        p_handle: handle.trim(),
       });
-      if (rpcError) return me.applyCookies(failPrivate());
-      if (typeof resolvedId !== "string") {
-        return me.applyCookies(jsonPrivate({ error: "Block entry not found." }, { status: 404 }));
-      }
-      const { data, error } = await me.supabase
-        .from("user_blocks")
-        .delete()
-        .eq("blocker_id", me.id)
-        .eq("blocked_id", resolvedId)
-        .select("id");
       if (error) return me.applyCookies(failPrivate());
-      if (!data || data.length === 0) {
+      if (data !== true) {
         return me.applyCookies(jsonPrivate({ error: "Block entry not found." }, { status: 404 }));
       }
       return me.applyCookies(jsonPrivate({ ok: true }));

@@ -22,6 +22,7 @@ import {
 } from "@/lib/community/constants";
 import type { CommunityPostDTO } from "@/lib/community/server";
 import { cn } from "@/lib/cn";
+import { AccountWarningsBanner } from "./account-warnings-banner";
 import { BlocksDialog, ConfirmActionDialog, ReportDialog, type ReportTarget } from "./community-dialogs";
 import { CommunityPostCard } from "./community-post-card";
 
@@ -288,6 +289,13 @@ export function CommunityWorkspace({
         description="A calm, moderated peer-support space. You appear only as your pseudonym, never your email or private journal."
       >
         <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Link
+            href="/support-circles"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-control border border-lavender/35 bg-lavender-soft px-3.5 text-sm font-medium text-lavender-ink transition-colors hover:bg-lavender-soft/80"
+          >
+            <Users className="size-4" aria-hidden="true" />
+            Support Circles
+          </Link>
           <Button variant="secondary" size="sm" onClick={() => setBlocksOpen(true)}>
             <Ban className="size-4" aria-hidden="true" />
             Blocked accounts
@@ -304,6 +312,8 @@ export function CommunityWorkspace({
           </Button>
         </div>
       </PageHeader>
+
+      <AccountWarningsBanner className="mb-5" />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
         {/* Main feed column */}
@@ -626,6 +636,24 @@ export function CommunityWorkspace({
                     Manage blocked accounts
                   </button>
                 </div>
+              </div>
+            </div>
+          </Card>
+
+          <Card variant="tinted" tone="lavender" padding="md">
+            <div className="flex items-start gap-3">
+              <Users className="mt-0.5 size-5 shrink-0 text-lavender-ink" aria-hidden="true" />
+              <div>
+                <h2 className="font-semibold text-lavender-ink">Prefer smaller groups?</h2>
+                <p className="mt-1 text-sm leading-relaxed text-lavender-ink/90">
+                  Join a small, topic-based Support Circle (up to 12 peers) for quieter ongoing encouragement.
+                </p>
+                <Link
+                  href="/support-circles"
+                  className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-control border border-lavender/35 bg-surface px-3.5 text-sm font-medium text-lavender-ink transition-colors hover:bg-sunken"
+                >
+                  Browse Support Circles
+                </Link>
               </div>
             </div>
           </Card>

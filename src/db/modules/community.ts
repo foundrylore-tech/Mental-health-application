@@ -149,3 +149,28 @@ export const moderationActions = pgTable(
     index("moderation_actions_report_idx").on(t.reportId),
   ],
 );
+
+export const accountWarnings = pgTable(
+  "account_warnings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull(),
+    issuedBy: uuid("issued_by").notNull(),
+    moderationActionId: uuid("moderation_action_id").references(() => moderationActions.id, {
+      onDelete: "set null",
+    }),
+    reportId: uuid("report_id").references(() => communityReports.id, { onDelete: "set null" }),
+    targetType: text("target_type").notNull(),
+    targetId: uuid("target_id"),
+    policyReason: text("policy_reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("account_warnings_user_created_idx").on(t.userId, t.createdAt),
+    check(
+      "account_warnings_target_type_check",
+      sql`${t.targetType} IN ('post', 'comment', 'user', 'circle_post', 'circle_comment', 'circle_member')`,
+    ),
+  ],
+);

@@ -2,7 +2,6 @@ import { isValidUuid, validateCommentInput, type ContentStatus } from "@/lib/com
 import {
   authorizeCommunityUser,
   failPrivate,
-  fetchPublicHandlesMap,
   hasOnlyAllowedKeys,
   isEditedTimestamp,
   isRecord,
@@ -17,23 +16,32 @@ export const dynamic = "force-dynamic";
 const DEFAULT_COMMENT_LIMIT = 20;
 const MAX_COMMENT_LIMIT = 50;
 
-type CommentRow = {
+type CommentRpcRow = {
   id: string;
   post_id: string;
-  author_id: string;
+  author_handle: string;
+  is_own: boolean;
   content: string;
   status: ContentStatus;
   created_at: string;
   updated_at: string;
-  deleted_at: string | null;
 };
 
-function toCommentDTO(row: CommentRow, viewerId: string, handles: Map<string, string>): CommunityCommentDTO {
+type InsertedCommentRow = {
+  id: string;
+  post_id: string;
+  content: string;
+  status: ContentStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+function rpcRowToCommentDTO(row: CommentRpcRow): CommunityCommentDTO {
   return {
     id: row.id,
     postId: row.post_id,
-    authorHandle: handles.get(row.author_id) ?? "kalma_member",
-    isOwn: row.author_id === viewerId,
+    authorHandle: row.author_handle || "kalma_member",
+    isOwn: Boolean(row.is_own),
     content: row.content,
     status: row.status,
     createdAt: row.created_at,
@@ -82,29 +90,21 @@ export async function GET(request: Request) {
       return me.applyCookies(jsonPrivate({ error: "This post is unavailable." }, { status: 404 }));
     }
 
-    const { data, error } = await me.supabase
-      .from("community_comments")
-      .select("id, post_id, author_id, content, status, created_at, updated_at, deleted_at")
-      .eq("post_id", normalizedPostId)
-      .eq("status", "approved")
-      .is("deleted_at", null)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })
-      .range(offset, offset + limit);
+    const { data, error } = await me.supabase.rpc("get_community_comments_page", {
+      p_post_id: normalizedPostId,
+      p_limit: limit + 1,
+      p_offset: offset,
+    });
 
     if (error) return me.applyCookies(failPrivate());
 
-    const rows = (data ?? []) as CommentRow[];
+    const rows = (Array.isArray(data) ? data : []) as CommentRpcRow[];
     const hasMore = rows.length > limit;
     const pageRows = hasMore ? rows.slice(0, limit) : rows;
-    const handles = await fetchPublicHandlesMap(
-      me.supabase,
-      pageRows.map((r) => r.author_id),
-    );
 
     return me.applyCookies(
       jsonPrivate({
-        comments: pageRows.map((row) => toCommentDTO(row, me.id, handles)),
+        comments: pageRows.map(rpcRowToCommentDTO),
         hasMore,
       }),
     );
@@ -172,7 +172,7 @@ export async function POST(request: Request) {
         content: validated.content,
         status: "approved",
       })
-      .select("id, post_id, author_id, content, status, created_at, updated_at, deleted_at")
+      .select("id, post_id, content, status, created_at, updated_at")
       .single();
 
     if (error || !data) {
@@ -181,15 +181,20 @@ export async function POST(request: Request) {
       return me.applyCookies(failPrivate(status, msg));
     }
 
-    const handles = new Map([[me.id, me.handle]]);
-    return me.applyCookies(
-      jsonPrivate(
-        {
-          comment: toCommentDTO(data as CommentRow, me.id, handles),
-        },
-        { status: 201 },
-      ),
-    );
+    const row = data as InsertedCommentRow;
+    const comment: CommunityCommentDTO = {
+      id: row.id,
+      postId: row.post_id,
+      authorHandle: me.handle,
+      isOwn: true,
+      content: row.content,
+      status: row.status,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      edited: isEditedTimestamp(row.created_at, row.updated_at),
+    };
+
+    return me.applyCookies(jsonPrivate({ comment }, { status: 201 }));
   } catch {
     return failPrivate();
   }
@@ -235,10 +240,9 @@ export async function PATCH(request: Request) {
       .from("community_comments")
       .update({ content: validated.content })
       .eq("id", commentId)
-      .eq("author_id", me.id)
       .eq("status", "approved")
       .is("deleted_at", null)
-      .select("id, post_id, author_id, content, status, created_at, updated_at, deleted_at")
+      .select("id, post_id, content, status, created_at, updated_at")
       .maybeSingle();
 
     if (error) return me.applyCookies(failPrivate());
@@ -246,12 +250,20 @@ export async function PATCH(request: Request) {
       return me.applyCookies(jsonPrivate({ error: "Comment not found or cannot be edited." }, { status: 404 }));
     }
 
-    const handles = new Map([[me.id, me.handle]]);
-    return me.applyCookies(
-      jsonPrivate({
-        comment: toCommentDTO(data as CommentRow, me.id, handles),
-      }),
-    );
+    const row = data as InsertedCommentRow;
+    const comment: CommunityCommentDTO = {
+      id: row.id,
+      postId: row.post_id,
+      authorHandle: me.handle,
+      isOwn: true,
+      content: row.content,
+      status: row.status,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      edited: isEditedTimestamp(row.created_at, row.updated_at),
+    };
+
+    return me.applyCookies(jsonPrivate({ comment }));
   } catch {
     return failPrivate();
   }
@@ -286,7 +298,6 @@ export async function DELETE(request: Request) {
         content: "",
       })
       .eq("id", commentId)
-      .eq("author_id", me.id)
       .eq("status", "approved")
       .is("deleted_at", null)
       .select("id");

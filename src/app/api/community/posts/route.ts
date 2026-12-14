@@ -4,22 +4,22 @@ import {
   isValidUuid,
   validatePostInput,
   type CommunityPostType,
+  type CommunityReactionType,
   type CommunityTopicSlug,
   type ContentStatus,
 } from "@/lib/community/constants";
 import {
   authorizeCommunityUser,
-  buildReactionSummary,
   COMMUNITY_GUIDELINES_POST_CONFIRM_VERSION,
   emptyReactionCounts,
   failPrivate,
-  fetchPublicHandlesMap,
   hasOnlyAllowedKeys,
   hasPostGuidelinesConfirmation,
   isEditedTimestamp,
   isRecord,
   jsonPrivate,
   type CommunityPostDTO,
+  type ReactionCounts,
 } from "@/lib/community/server";
 import { allowRateLimit } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
@@ -29,9 +29,10 @@ export const dynamic = "force-dynamic";
 const DEFAULT_PAGE_LIMIT = 15;
 const MAX_PAGE_LIMIT = 30;
 
-type PostRow = {
+type FeedRpcRow = {
   id: string;
-  author_id: string;
+  author_handle: string;
+  is_own: boolean;
   topic: CommunityTopicSlug;
   post_type: CommunityPostType;
   content: string;
@@ -39,21 +40,39 @@ type PostRow = {
   status: ContentStatus;
   created_at: string;
   updated_at: string;
-  deleted_at: string | null;
+  reaction_counts: Partial<ReactionCounts> | null;
+  viewer_reaction: CommunityReactionType | null;
+  comment_count: number;
 };
 
-function toPostDTO(
-  row: PostRow,
-  viewerId: string,
-  handles: Map<string, string>,
-  counts = emptyReactionCounts(),
-  viewerReaction: CommunityPostDTO["viewerReaction"] = null,
-  commentCount = 0,
-): CommunityPostDTO {
+type InsertedPostRow = {
+  id: string;
+  topic: CommunityTopicSlug;
+  post_type: CommunityPostType;
+  content: string;
+  content_warning: string | null;
+  status: ContentStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+function normalizeCounts(raw: Partial<ReactionCounts> | null | undefined): ReactionCounts {
+  const base = emptyReactionCounts();
+  if (!raw) return base;
+  for (const key of Object.keys(base) as Array<keyof ReactionCounts>) {
+    const v = raw[key];
+    if (typeof v === "number" && Number.isFinite(v)) {
+      base[key] = v;
+    }
+  }
+  return base;
+}
+
+function rpcRowToPostDTO(row: FeedRpcRow): CommunityPostDTO {
   return {
     id: row.id,
-    authorHandle: handles.get(row.author_id) ?? "kalma_member",
-    isOwn: row.author_id === viewerId,
+    authorHandle: row.author_handle || "kalma_member",
+    isOwn: Boolean(row.is_own),
     topic: row.topic,
     postType: row.post_type,
     content: row.content,
@@ -62,9 +81,9 @@ function toPostDTO(
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     edited: isEditedTimestamp(row.created_at, row.updated_at),
-    reactionCounts: counts,
-    viewerReaction,
-    commentCount,
+    reactionCounts: normalizeCounts(row.reaction_counts),
+    viewerReaction: row.viewer_reaction ?? null,
+    commentCount: typeof row.comment_count === "number" ? row.comment_count : 0,
   };
 }
 
@@ -87,46 +106,23 @@ export async function GET(request: Request) {
         return me.applyCookies(jsonPrivate({ error: "Invalid post id." }, { status: 400 }));
       }
 
-      const { data: postRow, error } = await me.supabase
-        .from("community_posts")
-        .select("id, author_id, topic, post_type, content, content_warning, status, created_at, updated_at, deleted_at")
-        .eq("id", singleId.trim())
-        .eq("status", "approved")
-        .is("deleted_at", null)
-        .maybeSingle();
+      const { data, error } = await me.supabase.rpc("get_community_posts_feed", {
+        p_topic: null,
+        p_post_type: null,
+        p_limit: 1,
+        p_offset: 0,
+        p_post_id: singleId.trim(),
+      });
 
       if (error) return me.applyCookies(failPrivate());
-      if (!postRow) {
+      const rows = (Array.isArray(data) ? data : []) as FeedRpcRow[];
+      if (rows.length === 0) {
         return me.applyCookies(jsonPrivate({ error: "This post is unavailable." }, { status: 404 }));
       }
 
-      const row = postRow as PostRow;
-      const [handles, reactionsRes, commentsRes] = await Promise.all([
-        fetchPublicHandlesMap(me.supabase, [row.author_id]),
-        me.supabase.from("community_reactions").select("post_id, user_id, reaction_type").eq("post_id", row.id),
-        me.supabase
-          .from("community_comments")
-          .select("id")
-          .eq("post_id", row.id)
-          .eq("status", "approved")
-          .is("deleted_at", null),
-      ]);
-
-      const { countsByPost, viewerByPost } = buildReactionSummary(
-        (reactionsRes.data ?? []) as Array<{ post_id: string; user_id: string; reaction_type: string }>,
-        me.id,
-      );
-
       return me.applyCookies(
         jsonPrivate({
-          post: toPostDTO(
-            row,
-            me.id,
-            handles,
-            countsByPost.get(row.id) ?? emptyReactionCounts(),
-            viewerByPost.get(row.id) ?? null,
-            Array.isArray(commentsRes.data) ? commentsRes.data.length : 0,
-          ),
+          post: rpcRowToPostDTO(rows[0]),
         }),
       );
     }
@@ -149,72 +145,26 @@ export async function GET(request: Request) {
       return me.applyCookies(jsonPrivate({ error: "Invalid pagination parameters." }, { status: 400 }));
     }
 
-    let query = me.supabase
-      .from("community_posts")
-      .select("id, author_id, topic, post_type, content, content_warning, status, created_at, updated_at, deleted_at")
-      .eq("status", "approved")
-      .is("deleted_at", null);
-
-    if (topicParam && topicParam !== "all") {
-      query = query.eq("topic", topicParam);
-    }
-    if (postTypeParam && postTypeParam !== "all") {
-      query = query.eq("post_type", postTypeParam);
-    }
-
-    const { data, error } = await query
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(offset, offset + limit);
-
-    if (error) return me.applyCookies(failPrivate());
-
-    const rows = (data ?? []) as PostRow[];
-    const hasMore = rows.length > limit;
-    const pageRows = hasMore ? rows.slice(0, limit) : rows;
-    const postIds = pageRows.map((r) => r.id);
-    const authorIds = pageRows.map((r) => r.author_id);
-
-    const [handles, reactionsRes, commentsRes, guidelinesConfirmed] = await Promise.all([
-      fetchPublicHandlesMap(me.supabase, authorIds),
-      postIds.length > 0
-        ? me.supabase.from("community_reactions").select("post_id, user_id, reaction_type").in("post_id", postIds)
-        : Promise.resolve({ data: [], error: null }),
-      postIds.length > 0
-        ? me.supabase
-            .from("community_comments")
-            .select("post_id")
-            .in("post_id", postIds)
-            .eq("status", "approved")
-            .is("deleted_at", null)
-        : Promise.resolve({ data: [], error: null }),
+    const [feedRes, guidelinesConfirmed] = await Promise.all([
+      me.supabase.rpc("get_community_posts_feed", {
+        p_topic: topicParam && topicParam !== "all" ? topicParam : null,
+        p_post_type: postTypeParam && postTypeParam !== "all" ? postTypeParam : null,
+        p_limit: limit + 1,
+        p_offset: offset,
+        p_post_id: null,
+      }),
       hasPostGuidelinesConfirmation(me.supabase, me.id),
     ]);
 
-    const { countsByPost, viewerByPost } = buildReactionSummary(
-      (reactionsRes.data ?? []) as Array<{ post_id: string; user_id: string; reaction_type: string }>,
-      me.id,
-    );
+    if (feedRes.error) return me.applyCookies(failPrivate());
 
-    const commentCountByPost = new Map<string, number>();
-    for (const c of (commentsRes.data ?? []) as Array<{ post_id: string }>) {
-      commentCountByPost.set(c.post_id, (commentCountByPost.get(c.post_id) ?? 0) + 1);
-    }
-
-    const posts = pageRows.map((row) =>
-      toPostDTO(
-        row,
-        me.id,
-        handles,
-        countsByPost.get(row.id) ?? emptyReactionCounts(),
-        viewerByPost.get(row.id) ?? null,
-        commentCountByPost.get(row.id) ?? 0,
-      ),
-    );
+    const rows = (Array.isArray(feedRes.data) ? feedRes.data : []) as FeedRpcRow[];
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
 
     return me.applyCookies(
       jsonPrivate({
-        posts,
+        posts: pageRows.map(rpcRowToPostDTO),
         hasMore,
         guidelinesConfirmed,
       }),
@@ -290,18 +240,35 @@ export async function POST(request: Request) {
         content_warning: validated.contentWarning,
         status: "approved",
       })
-      .select("id, author_id, topic, post_type, content, content_warning, status, created_at, updated_at, deleted_at")
+      .select("id, topic, post_type, content, content_warning, status, created_at, updated_at")
       .single();
 
     if (error || !data) {
       return me.applyCookies(failPrivate());
     }
 
-    const handles = new Map([[me.id, me.handle]]);
+    const row = data as InsertedPostRow;
+    const post: CommunityPostDTO = {
+      id: row.id,
+      authorHandle: me.handle,
+      isOwn: true,
+      topic: row.topic,
+      postType: row.post_type,
+      content: row.content,
+      contentWarning: row.content_warning,
+      status: row.status,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      edited: isEditedTimestamp(row.created_at, row.updated_at),
+      reactionCounts: emptyReactionCounts(),
+      viewerReaction: null,
+      commentCount: 0,
+    };
+
     return me.applyCookies(
       jsonPrivate(
         {
-          post: toPostDTO(data as PostRow, me.id, handles),
+          post,
           guidelinesConfirmed: true,
         },
         { status: 201 },
@@ -351,19 +318,6 @@ export async function PATCH(request: Request) {
     }
 
     const postId = body.id.trim();
-    const { data: existing, error: fetchError } = await me.supabase
-      .from("community_posts")
-      .select("id, author_id, status, deleted_at")
-      .eq("id", postId)
-      .eq("author_id", me.id)
-      .is("deleted_at", null)
-      .maybeSingle();
-
-    if (fetchError) return me.applyCookies(failPrivate());
-    if (!existing || existing.status !== "approved") {
-      return me.applyCookies(jsonPrivate({ error: "Post not found or cannot be edited." }, { status: 404 }));
-    }
-
     const { data: updated, error: updateError } = await me.supabase
       .from("community_posts")
       .update({
@@ -373,10 +327,9 @@ export async function PATCH(request: Request) {
         content_warning: validated.contentWarning,
       })
       .eq("id", postId)
-      .eq("author_id", me.id)
       .eq("status", "approved")
       .is("deleted_at", null)
-      .select("id, author_id, topic, post_type, content, content_warning, status, created_at, updated_at, deleted_at")
+      .select("id")
       .maybeSingle();
 
     if (updateError) return me.applyCookies(failPrivate());
@@ -384,32 +337,21 @@ export async function PATCH(request: Request) {
       return me.applyCookies(jsonPrivate({ error: "Post not found or cannot be edited." }, { status: 404 }));
     }
 
-    const [reactionsRes, commentsRes] = await Promise.all([
-      me.supabase.from("community_reactions").select("post_id, user_id, reaction_type").eq("post_id", postId),
-      me.supabase
-        .from("community_comments")
-        .select("id")
-        .eq("post_id", postId)
-        .eq("status", "approved")
-        .is("deleted_at", null),
-    ]);
+    const { data: feedData, error: feedError } = await me.supabase.rpc("get_community_posts_feed", {
+      p_topic: null,
+      p_post_type: null,
+      p_limit: 1,
+      p_offset: 0,
+      p_post_id: postId,
+    });
 
-    const { countsByPost, viewerByPost } = buildReactionSummary(
-      (reactionsRes.data ?? []) as Array<{ post_id: string; user_id: string; reaction_type: string }>,
-      me.id,
-    );
+    if (feedError || !Array.isArray(feedData) || feedData.length === 0) {
+      return me.applyCookies(failPrivate());
+    }
 
-    const handles = new Map([[me.id, me.handle]]);
     return me.applyCookies(
       jsonPrivate({
-        post: toPostDTO(
-          updated as PostRow,
-          me.id,
-          handles,
-          countsByPost.get(postId) ?? emptyReactionCounts(),
-          viewerByPost.get(postId) ?? null,
-          Array.isArray(commentsRes.data) ? commentsRes.data.length : 0,
-        ),
+        post: rpcRowToPostDTO(feedData[0] as FeedRpcRow),
       }),
     );
   } catch {
@@ -447,7 +389,6 @@ export async function DELETE(request: Request) {
         content_warning: null,
       })
       .eq("id", postId)
-      .eq("author_id", me.id)
       .eq("status", "approved")
       .is("deleted_at", null)
       .select("id");

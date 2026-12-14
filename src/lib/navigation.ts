@@ -1,4 +1,14 @@
-import { BookHeart, Home, LifeBuoy, MoreHorizontal, ShieldAlert, Users, Wind, type LucideIcon } from "lucide-react";
+import {
+  BookHeart,
+  HeartHandshake,
+  Home,
+  LifeBuoy,
+  MoreHorizontal,
+  ShieldAlert,
+  Users,
+  Wind,
+  type LucideIcon,
+} from "lucide-react";
 
 export type AppNavItem = {
   href: string;
@@ -11,6 +21,14 @@ export type AppNavItem = {
 export const primaryNav: AppNavItem[] = [
   { href: "/home", label: "Home", icon: Home, match: ["/home"] },
   { href: "/community", label: "Community", icon: Users, match: ["/community"] },
+  { href: "/relax", label: "Relax", icon: Wind, match: ["/relax"] },
+  { href: "/journal", label: "Journal", icon: BookHeart, match: ["/journal"] },
+];
+
+export const sidebarPrimaryNav: AppNavItem[] = [
+  { href: "/home", label: "Home", icon: Home, match: ["/home"] },
+  { href: "/community", label: "Community", icon: Users, match: ["/community"] },
+  { href: "/support-circles", label: "Support Circles", icon: HeartHandshake, match: ["/support-circles"] },
   { href: "/relax", label: "Relax", icon: Wind, match: ["/relax"] },
   { href: "/journal", label: "Journal", icon: BookHeart, match: ["/journal"] },
 ];

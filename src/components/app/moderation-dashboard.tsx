@@ -81,6 +81,37 @@ type ModerationActionLogItem = {
   createdAt: string;
 };
 
+type EscalatedCircleReportItem = {
+  id: string;
+  circleId: string;
+  circleName: string;
+  targetType: "circle" | "circle_post" | "circle_comment" | "circle_member";
+  targetId: string;
+  reason: string;
+  description: string | null;
+  status: ReportStatus;
+  createdAt: string;
+  reviewedAt: string | null;
+  reporterHandle: string;
+  reviewedByHandle: string | null;
+  targetPreview: {
+    kind?: string;
+    authorHandle?: string;
+    content?: string;
+    status?: string;
+    name?: string;
+    archivedAt?: string | null;
+    createdAt?: string;
+  } | null;
+};
+
+type GlobalCircleActionType =
+  | "mark_under_review"
+  | "remove_content"
+  | "issue_warning"
+  | "archive_circle"
+  | "dismiss_report";
+
 const REPORT_FILTERS: Array<{ value: ReportStatus | "all"; label: string }> = [
   { value: "pending", label: "Pending" },
   { value: "under_review", label: "Under review" },
@@ -126,16 +157,19 @@ export function ModerationDashboard({
   viewerHandle: string;
 }) {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<"queue" | "audit">("queue");
+  const [activeTab, setActiveTab] = useState<"queue" | "circles" | "audit">("queue");
   const [statusFilter, setStatusFilter] = useState<ReportStatus | "all">("pending");
   const [reports, setReports] = useState<ModerationReportItem[]>([]);
+  const [circleReports, setCircleReports] = useState<EscalatedCircleReportItem[]>([]);
   const [actions, setActions] = useState<ModerationActionLogItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedCircleReportId, setSelectedCircleReportId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Action form state
   const [selectedAction, setSelectedAction] = useState<ModerationActionType>("mark_under_review");
+  const [selectedCircleAction, setSelectedCircleAction] = useState<GlobalCircleActionType>("mark_under_review");
   const [reason, setReason] = useState("");
   const [internalNote, setInternalNote] = useState("");
   const [submittingAction, setSubmittingAction] = useState(false);
@@ -145,6 +179,7 @@ export function ModerationDashboard({
     const res = await fetch(`/api/moderation/reports?status=${encodeURIComponent(filter)}&limit=30`);
     const data = (await res.json().catch(() => ({}))) as {
       reports?: ModerationReportItem[];
+      circleReports?: EscalatedCircleReportItem[];
       actions?: ModerationActionLogItem[];
       error?: string;
     };
@@ -160,9 +195,14 @@ export function ModerationDashboard({
     try {
       const data = await fetchModerationQueue(statusFilter);
       const nextReports = data.reports ?? [];
+      const nextCircleReports = data.circleReports ?? [];
       setReports(nextReports);
+      setCircleReports(nextCircleReports);
       setActions(data.actions ?? []);
       setSelectedId((prev) => (prev && nextReports.some((r) => r.id === prev) ? prev : nextReports[0]?.id ?? null));
+      setSelectedCircleReportId((prev) =>
+        prev && nextCircleReports.some((r) => r.id === prev) ? prev : nextCircleReports[0]?.id ?? null,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load moderation queue.");
     } finally {
@@ -176,9 +216,14 @@ export function ModerationDashboard({
       .then((data) => {
         if (!active) return;
         const nextReports = data.reports ?? [];
+        const nextCircleReports = data.circleReports ?? [];
         setReports(nextReports);
+        setCircleReports(nextCircleReports);
         setActions(data.actions ?? []);
         setSelectedId((prev) => (prev && nextReports.some((r) => r.id === prev) ? prev : nextReports[0]?.id ?? null));
+        setSelectedCircleReportId((prev) =>
+          prev && nextCircleReports.some((r) => r.id === prev) ? prev : nextCircleReports[0]?.id ?? null,
+        );
         setError(null);
         setLoading(false);
       })
@@ -203,6 +248,35 @@ export function ModerationDashboard({
     () => reports.find((r) => r.id === selectedId) ?? null,
     [reports, selectedId],
   );
+
+  const selectedCircleReport = useMemo(
+    () => circleReports.find((r) => r.id === selectedCircleReportId) ?? null,
+    [circleReports, selectedCircleReportId],
+  );
+
+  const availableCircleActions = useMemo(() => {
+    if (!selectedCircleReport) return [];
+    const options: Array<{ value: GlobalCircleActionType; label: string }> = [];
+    if (selectedCircleReport.status === "pending") {
+      options.push({ value: "mark_under_review", label: "Mark under review" });
+    }
+    if (
+      selectedCircleReport.targetType === "circle_post" ||
+      selectedCircleReport.targetType === "circle_comment"
+    ) {
+      options.push({ value: "remove_content", label: "Remove circle content" });
+    }
+    options.push({ value: "issue_warning", label: "Issue guidelines warning" });
+    options.push({ value: "archive_circle", label: "Archive Support Circle (read-only)" });
+    options.push({ value: "dismiss_report", label: "Dismiss report" });
+    return options;
+  }, [selectedCircleReport]);
+
+  const effectiveCircleAction: GlobalCircleActionType = availableCircleActions.some(
+    (a) => a.value === selectedCircleAction,
+  )
+    ? selectedCircleAction
+    : (availableCircleActions[0]?.value ?? "mark_under_review");
 
   const availableActions = useMemo(() => {
     if (!selectedReport) return [];
@@ -297,6 +371,56 @@ export function ModerationDashboard({
     void executeAction();
   }
 
+  async function executeCircleAction(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedCircleReport || !reason.trim() || submittingAction) return;
+    setSubmittingAction(true);
+
+    const targetType =
+      effectiveCircleAction === "mark_under_review" || effectiveCircleAction === "dismiss_report"
+        ? "circle_report"
+        : effectiveCircleAction === "archive_circle"
+          ? "circle"
+          : selectedCircleReport.targetType;
+    const targetId =
+      targetType === "circle_report"
+        ? selectedCircleReport.id
+        : targetType === "circle"
+          ? selectedCircleReport.circleId
+          : selectedCircleReport.targetId;
+
+    try {
+      const res = await fetch("/api/moderation/actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionType: effectiveCircleAction,
+          circleId: selectedCircleReport.circleId,
+          targetType,
+          targetId,
+          reportId: selectedCircleReport.id,
+          reason: reason.trim(),
+          internalNote: internalNote.trim() ? internalNote.trim() : null,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast({ tone: "error", title: "Circle moderation failed", description: data.error });
+        setSubmittingAction(false);
+        return;
+      }
+
+      setReason("");
+      setInternalNote("");
+      setSubmittingAction(false);
+      toast({ tone: "success", title: "Escalated circle decision recorded" });
+      await loadModerationData();
+    } catch {
+      toast({ tone: "error", title: "Action failed", description: "Please try again." });
+      setSubmittingAction(false);
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[960px]">
       <PageHeader
@@ -315,15 +439,19 @@ export function ModerationDashboard({
 
       <Alert tone="info" title="Privacy boundary enforced" className="mb-6">
         <p>
-          Moderators see only reported Community posts, replies, pseudonymous handles, and report notes. Personal journals, mood check-ins, and account emails remain strictly isolated.
+          Moderators see only reported Community posts, escalated Support Circle reports, pseudonymous handles, and report notes. Personal journals, mood check-ins, and account emails remain strictly isolated.
         </p>
       </Alert>
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "queue" | "audit")}>
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "queue" | "circles" | "audit")}>
         <TabsList>
           <TabsTrigger value="queue">
             <ShieldAlert className="mr-1.5 size-4" aria-hidden="true" />
             Report queue
+          </TabsTrigger>
+          <TabsTrigger value="circles">
+            <ShieldAlert className="mr-1.5 size-4" aria-hidden="true" />
+            Escalated circles ({circleReports.length})
           </TabsTrigger>
           <TabsTrigger value="audit">
             <ClipboardList className="mr-1.5 size-4" aria-hidden="true" />
@@ -556,6 +684,134 @@ export function ModerationDashboard({
                       <Button type="submit" loading={submittingAction} disabled={!reason.trim()}>
                         <CheckCircle2 className="size-4" aria-hidden="true" />
                         Record decision
+                      </Button>
+                    </div>
+                  </form>
+                </Card>
+              ) : null}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="circles" className="mt-5">
+          {circleReports.length === 0 ? (
+            <EmptyState
+              tone="sky"
+              icon={<ShieldCheck />}
+              title="No escalated Support Circle reports"
+              description="Severe safety reports or circle escalations appear here for global review while keeping uninvolved circle content private."
+            />
+          ) : (
+            <div className="grid gap-5 lg:grid-cols-[20.5rem_minmax(0,1fr)] lg:items-start">
+              <Card variant="flat" padding="none" className="overflow-hidden">
+                <ul className="divide-y divide-line" aria-label="Escalated circle reports">
+                  {circleReports.map((cr) => {
+                    const selected = cr.id === selectedCircleReport?.id;
+                    const reasonMeta = getReportReasonMeta(cr.reason);
+                    return (
+                      <li key={cr.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCircleReportId(cr.id)}
+                          aria-current={selected ? "true" : undefined}
+                          className={cn(
+                            "flex w-full flex-col gap-1 px-4 py-3.5 text-left transition-colors",
+                            selected ? "bg-sky-soft/70" : "hover:bg-sunken",
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-urgent-ink">
+                              {reasonMeta?.label ?? cr.reason}
+                            </span>
+                            <span className="shrink-0 text-ink-faint">{statusLabel(cr.status)}</span>
+                          </div>
+                          <p className="truncate text-sm text-ink-soft">
+                            {cr.circleName} · {cr.targetType.replace("_", " ")}
+                          </p>
+                          <p className="text-xs tabular-nums text-ink-faint">{formatDateTime(cr.createdAt)}</p>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+
+              {selectedCircleReport ? (
+                <Card variant="flat" className="flex flex-col gap-5">
+                  <div>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <CardTitle as="h2">{selectedCircleReport.circleName}</CardTitle>
+                      <span className="text-xs font-medium text-ink-soft">
+                        {statusLabel(selectedCircleReport.status)}
+                      </span>
+                    </div>
+                    <CardDescription className="mt-1 text-xs tabular-nums">
+                      Reported by {selectedCircleReport.reporterHandle} on{" "}
+                      {formatDateTime(selectedCircleReport.createdAt)}
+                      {selectedCircleReport.reviewedByHandle && selectedCircleReport.reviewedAt
+                        ? ` · Reviewed by ${selectedCircleReport.reviewedByHandle}`
+                        : ""}
+                    </CardDescription>
+                  </div>
+
+                  {selectedCircleReport.description ? (
+                    <div className="rounded-control bg-sunken p-3.5 text-sm">
+                      <p className="text-xs font-semibold text-ink-soft">Reporter note</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-ink">
+                        {selectedCircleReport.description}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  <div className="rounded-card border border-line bg-surface p-4 text-sm">
+                    <p className="text-xs font-semibold text-ink-faint">
+                      Escalated {selectedCircleReport.targetType.replace("_", " ")}
+                      {selectedCircleReport.targetPreview?.authorHandle
+                        ? ` · Author: ${selectedCircleReport.targetPreview.authorHandle}`
+                        : ""}
+                    </p>
+                    {selectedCircleReport.targetPreview?.content ? (
+                      <p className="mt-2 whitespace-pre-wrap break-words text-ink">
+                        {selectedCircleReport.targetPreview.content}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <form onSubmit={executeCircleAction} className="flex flex-col gap-4 border-t border-line pt-4">
+                    <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
+                      Decision
+                      <select
+                        value={effectiveCircleAction}
+                        onChange={(e) => setSelectedCircleAction(e.target.value as GlobalCircleActionType)}
+                        className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink"
+                      >
+                        {availableCircleActions.map((a) => (
+                          <option key={a.value} value={a.value}>
+                            {a.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <Input
+                      label="Moderation reason"
+                      maxLength={MODERATION_REASON_MAX_LENGTH}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      placeholder="Audit reason for escalated circle action…"
+                      required
+                    />
+                    <Textarea
+                      label="Internal note (optional)"
+                      rows={2}
+                      maxLength={MODERATION_NOTE_MAX_LENGTH}
+                      value={internalNote}
+                      onChange={(e) => setInternalNote(e.target.value)}
+                      placeholder="Optional note…"
+                    />
+                    <div className="flex justify-end">
+                      <Button type="submit" loading={submittingAction} disabled={!reason.trim()}>
+                        <CheckCircle2 className="size-4" aria-hidden="true" />
+                        Record circle decision
                       </Button>
                     </div>
                   </form>

@@ -20,6 +20,24 @@ export const dynamic = "force-dynamic";
 
 const ALLOWED_REPORT_TARGET_TYPES = new Set(["post", "comment", "user"]);
 
+type MyReportRow = {
+  id: string;
+  target_type: string;
+  target_id: string;
+  reason: string;
+  status: string;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+type SubmittedReportRow = {
+  id: string;
+  target_type: string;
+  reason: string;
+  status: string;
+  created_at: string;
+};
+
 export async function GET(request: Request) {
   try {
     const me = await authorizeCommunityUser(request);
@@ -31,18 +49,13 @@ export async function GET(request: Request) {
       );
     }
 
-    const { data, error } = await me.supabase
-      .from("community_reports")
-      .select("id, target_type, target_id, reason, status, created_at, reviewed_at")
-      .eq("reporter_id", me.id)
-      .order("created_at", { ascending: false })
-      .limit(30);
-
+    const { data, error } = await me.supabase.rpc("get_my_community_reports");
     if (error) return me.applyCookies(failPrivate());
 
+    const rows = (Array.isArray(data) ? data : []) as MyReportRow[];
     return me.applyCookies(
       jsonPrivate({
-        reports: (data ?? []).map((row) => ({
+        reports: rows.map((row) => ({
           id: row.id,
           targetType: row.target_type,
           targetId: row.target_id,
@@ -112,93 +125,59 @@ export async function POST(request: Request) {
       description = cleaned.length > 0 ? cleaned : null;
     }
 
-    let resolvedTargetId: string | null = null;
+    let pTargetId: string | null = null;
+    let pHandle: string | null = null;
 
-    if (body.targetType === "post") {
+    if (body.targetType === "post" || body.targetType === "comment") {
       if (!isValidUuid(body.targetId)) {
-        return me.applyCookies(jsonPrivate({ error: "Valid post id is required." }, { status: 400 }));
+        return me.applyCookies(
+          jsonPrivate({ error: `Valid ${body.targetType} id is required.` }, { status: 400 }),
+        );
       }
-      const postId = body.targetId.trim();
-      const { data: postRow, error } = await me.supabase
-        .from("community_posts")
-        .select("id, author_id, deleted_at")
-        .eq("id", postId)
-        .is("deleted_at", null)
-        .maybeSingle();
-
-      if (error) return me.applyCookies(failPrivate());
-      if (!postRow) {
-        return me.applyCookies(jsonPrivate({ error: "The reported post is no longer available." }, { status: 404 }));
+      pTargetId = body.targetId.trim();
+    } else if (body.handle !== undefined) {
+      if (typeof body.handle !== "string" || !validHandle(body.handle.trim())) {
+        return me.applyCookies(jsonPrivate({ error: "Valid member handle is required." }, { status: 400 }));
       }
-      if (postRow.author_id === me.id) {
-        return me.applyCookies(jsonPrivate({ error: "You cannot report your own post." }, { status: 400 }));
-      }
-      resolvedTargetId = postRow.id as string;
-    } else if (body.targetType === "comment") {
-      if (!isValidUuid(body.targetId)) {
-        return me.applyCookies(jsonPrivate({ error: "Valid comment id is required." }, { status: 400 }));
-      }
-      const commentId = body.targetId.trim();
-      const { data: commentRow, error } = await me.supabase
-        .from("community_comments")
-        .select("id, author_id, deleted_at")
-        .eq("id", commentId)
-        .is("deleted_at", null)
-        .maybeSingle();
-
-      if (error) return me.applyCookies(failPrivate());
-      if (!commentRow) {
-        return me.applyCookies(jsonPrivate({ error: "The reported comment is no longer available." }, { status: 404 }));
-      }
-      if (commentRow.author_id === me.id) {
-        return me.applyCookies(jsonPrivate({ error: "You cannot report your own comment." }, { status: 400 }));
-      }
-      resolvedTargetId = commentRow.id as string;
+      pHandle = body.handle.trim();
+    } else if (isValidUuid(body.targetId)) {
+      pTargetId = body.targetId.trim();
     } else {
-      if (body.handle !== undefined) {
-        if (typeof body.handle !== "string" || !validHandle(body.handle.trim())) {
-          return me.applyCookies(jsonPrivate({ error: "Valid member handle is required." }, { status: 400 }));
-        }
-        const { data: userId, error } = await me.supabase.rpc("resolve_user_id_by_handle", {
-          target_handle: body.handle.trim(),
-        });
-        if (error) return me.applyCookies(failPrivate());
-        resolvedTargetId = typeof userId === "string" ? userId : null;
-      } else if (isValidUuid(body.targetId)) {
-        resolvedTargetId = body.targetId.trim();
-      } else {
-        return me.applyCookies(jsonPrivate({ error: "Valid member reference is required." }, { status: 400 }));
-      }
-
-      if (!resolvedTargetId) {
-        return me.applyCookies(jsonPrivate({ error: "Member not found." }, { status: 404 }));
-      }
-      if (resolvedTargetId === me.id) {
-        return me.applyCookies(jsonPrivate({ error: "You cannot report your own account." }, { status: 400 }));
-      }
+      return me.applyCookies(jsonPrivate({ error: "Valid member reference is required." }, { status: 400 }));
     }
 
-    const { data, error } = await me.supabase
-      .from("community_reports")
-      .insert({
-        reporter_id: me.id,
-        target_type: body.targetType,
-        target_id: resolvedTargetId,
-        reason: body.reason,
-        description,
-        status: "pending",
-      })
-      .select("id, target_type, target_id, reason, status, created_at")
-      .single();
+    const { data, error } = await me.supabase.rpc("submit_community_report", {
+      p_target_type: body.targetType,
+      p_target_id: pTargetId,
+      p_handle: pHandle,
+      p_reason: body.reason,
+      p_description: description,
+    });
 
     if (error) {
-      if (error.code === "23505") {
+      const msg = error.message || "";
+      if (error.code === "23505" || /duplicate/i.test(msg)) {
         return me.applyCookies(
           jsonPrivate({ error: "You already have an open report for this item." }, { status: 409 }),
         );
       }
+      if (/cannot report your own/i.test(msg)) {
+        return me.applyCookies(jsonPrivate({ error: msg }, { status: 400 }));
+      }
+      if (/not found/i.test(msg)) {
+        return me.applyCookies(
+          jsonPrivate(
+            { error: body.targetType === "user" ? "Member not found." : `The reported ${body.targetType} is no longer available.` },
+            { status: 404 },
+          ),
+        );
+      }
       return me.applyCookies(failPrivate());
     }
+
+    const rows = (Array.isArray(data) ? data : [data]) as SubmittedReportRow[];
+    const row = rows[0];
+    if (!row) return me.applyCookies(failPrivate());
 
     const reasonMeta = getReportReasonMeta(body.reason);
     const urgentNotice = Boolean(reasonMeta?.urgentNotice);
@@ -207,11 +186,11 @@ export async function POST(request: Request) {
       jsonPrivate(
         {
           report: {
-            id: data.id,
-            targetType: data.target_type,
-            reason: data.reason,
-            status: data.status,
-            createdAt: data.created_at,
+            id: row.id,
+            targetType: row.target_type,
+            reason: row.reason,
+            status: row.status,
+            createdAt: row.created_at,
           },
           urgentNotice,
           supportGuidance: {

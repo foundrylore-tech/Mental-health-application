@@ -17,7 +17,25 @@ import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED_ACTION_TARGETS = new Set(["post", "comment", "user", "report"]);
+const ALLOWED_ACTION_TARGETS = new Set([
+  "post",
+  "comment",
+  "user",
+  "report",
+  "circle",
+  "circle_post",
+  "circle_comment",
+  "circle_member",
+  "circle_report",
+]);
+
+const ALLOWED_GLOBAL_CIRCLE_ACTIONS = new Set([
+  "mark_under_review",
+  "dismiss_report",
+  "remove_content",
+  "issue_warning",
+  "archive_circle",
+]);
 
 export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
@@ -43,12 +61,20 @@ export async function POST(request: Request) {
 
     if (
       !isRecord(body) ||
-      !hasOnlyAllowedKeys(body, ["actionType", "targetType", "targetId", "reportId", "reason", "internalNote"])
+      !hasOnlyAllowedKeys(body, ["actionType", "targetType", "targetId", "reportId", "circleId", "reason", "internalNote"])
     ) {
       return mod.applyCookies(jsonPrivate({ error: "Invalid moderation action payload." }, { status: 400 }));
     }
 
-    if (!isValidModerationActionType(body.actionType)) {
+    const isCircleEscalation = body.circleId !== undefined && body.circleId !== null;
+    if (isCircleEscalation) {
+      if (!isValidUuid(body.circleId)) {
+        return mod.applyCookies(jsonPrivate({ error: "Valid circle id is required." }, { status: 400 }));
+      }
+      if (typeof body.actionType !== "string" || !ALLOWED_GLOBAL_CIRCLE_ACTIONS.has(body.actionType)) {
+        return mod.applyCookies(jsonPrivate({ error: "Choose a valid moderation action." }, { status: 400 }));
+      }
+    } else if (!isValidModerationActionType(body.actionType)) {
       return mod.applyCookies(jsonPrivate({ error: "Choose a valid moderation action." }, { status: 400 }));
     }
 
@@ -98,14 +124,26 @@ export async function POST(request: Request) {
       internalNote = cleaned.length > 0 ? cleaned : null;
     }
 
-    const { data, error } = await mod.supabase.rpc("perform_moderation_action", {
-      p_action_type: body.actionType,
-      p_target_type: body.targetType,
-      p_target_id: body.targetId.trim(),
-      p_report_id: reportId,
-      p_reason: reason,
-      p_internal_note: internalNote,
-    });
+    const rpcResult = isCircleEscalation
+      ? await mod.supabase.rpc("perform_global_circle_moderation_action", {
+          p_action_type: body.actionType,
+          p_circle_id: String(body.circleId).trim(),
+          p_target_type: body.targetType,
+          p_target_id: body.targetId.trim(),
+          p_report_id: reportId,
+          p_reason: reason,
+          p_internal_note: internalNote,
+        })
+      : await mod.supabase.rpc("perform_moderation_action", {
+          p_action_type: body.actionType,
+          p_target_type: body.targetType,
+          p_target_id: body.targetId.trim(),
+          p_report_id: reportId,
+          p_reason: reason,
+          p_internal_note: internalNote,
+        });
+
+    const { data, error } = rpcResult;
 
     if (error) {
       const msg = error.message || "";

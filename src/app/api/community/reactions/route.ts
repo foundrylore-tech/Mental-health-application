@@ -1,7 +1,6 @@
 import { isValidReactionType, isValidUuid } from "@/lib/community/constants";
 import {
   authorizeCommunityUser,
-  buildReactionSummary,
   emptyReactionCounts,
   failPrivate,
   hasOnlyAllowedKeys,
@@ -13,30 +12,18 @@ import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
 
-async function loadPostReactionSummary(
-  supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createSupabaseRouteClient>>["supabase"],
-  postId: string,
-  viewerId: string,
-) {
-  const { data, error } = await supabase
-    .from("community_reactions")
-    .select("post_id, user_id, reaction_type")
-    .eq("post_id", postId);
-
-  if (error) {
-    return { ok: false as const };
+function mapReactionError(error: { code?: string; message?: string }) {
+  const msg = error.message || "";
+  if (/unavailable|not found/i.test(msg)) {
+    return { status: 404, message: "This post is unavailable." };
   }
-
-  const { countsByPost, viewerByPost } = buildReactionSummary(
-    (data ?? []) as Array<{ post_id: string; user_id: string; reaction_type: string }>,
-    viewerId,
-  );
-
-  return {
-    ok: true as const,
-    reactionCounts: countsByPost.get(postId) ?? emptyReactionCounts(),
-    viewerReaction: viewerByPost.get(postId) ?? null,
-  };
+  if (/forbidden/i.test(msg) || error.code === "42501") {
+    return { status: 403, message: "Cannot react to this post." };
+  }
+  if (/invalid/i.test(msg)) {
+    return { status: 400, message: "Choose a valid supportive reaction." };
+  }
+  return { status: 500, message: "Unable to save reaction." };
 }
 
 export async function POST(request: Request) {
@@ -74,53 +61,27 @@ export async function POST(request: Request) {
       return me.applyCookies(jsonPrivate({ error: "Choose a valid supportive reaction." }, { status: 400 }));
     }
 
-    const { data: postRow, error: postError } = await me.supabase
-      .from("community_posts")
-      .select("id")
-      .eq("id", postId)
-      .eq("status", "approved")
-      .is("deleted_at", null)
-      .maybeSingle();
+    const { data, error } = await me.supabase.rpc("set_community_reaction", {
+      p_post_id: postId,
+      p_reaction_type: body.reactionType,
+    });
 
-    if (postError) return me.applyCookies(failPrivate());
-    if (!postRow) {
-      return me.applyCookies(jsonPrivate({ error: "This post is unavailable." }, { status: 404 }));
+    if (error || !data) {
+      const mapped = mapReactionError(error ?? {});
+      return me.applyCookies(failPrivate(mapped.status, mapped.message));
     }
 
-    if (body.reactionType === null) {
-      const { error: deleteError } = await me.supabase
-        .from("community_reactions")
-        .delete()
-        .eq("post_id", postId)
-        .eq("user_id", me.id);
-      if (deleteError) return me.applyCookies(failPrivate());
-    } else {
-      const { error: upsertError } = await me.supabase
-        .from("community_reactions")
-        .upsert(
-          {
-            post_id: postId,
-            user_id: me.id,
-            reaction_type: body.reactionType,
-          },
-          { onConflict: "post_id,user_id" },
-        );
-
-      if (upsertError) {
-        const status = upsertError.code === "42501" ? 403 : 500;
-        const msg = status === 403 ? "Cannot react to this post." : "Unable to save reaction.";
-        return me.applyCookies(failPrivate(status, msg));
-      }
-    }
-
-    const summary = await loadPostReactionSummary(me.supabase, postId, me.id);
-    if (!summary.ok) return me.applyCookies(failPrivate());
+    const payload = data as {
+      post_id?: string;
+      reaction_counts?: Record<string, number>;
+      viewer_reaction?: string | null;
+    };
 
     return me.applyCookies(
       jsonPrivate({
-        postId,
-        reactionCounts: summary.reactionCounts,
-        viewerReaction: summary.viewerReaction,
+        postId: payload.post_id ?? postId,
+        reactionCounts: payload.reaction_counts ?? emptyReactionCounts(),
+        viewerReaction: payload.viewer_reaction ?? null,
       }),
     );
   } catch {
@@ -149,22 +110,27 @@ export async function DELETE(request: Request) {
     }
 
     const normalizedPostId = postId.trim();
-    const { error } = await me.supabase
-      .from("community_reactions")
-      .delete()
-      .eq("post_id", normalizedPostId)
-      .eq("user_id", me.id);
+    const { data, error } = await me.supabase.rpc("set_community_reaction", {
+      p_post_id: normalizedPostId,
+      p_reaction_type: null,
+    });
 
-    if (error) return me.applyCookies(failPrivate());
+    if (error || !data) {
+      const mapped = mapReactionError(error ?? {});
+      return me.applyCookies(failPrivate(mapped.status, mapped.message));
+    }
 
-    const summary = await loadPostReactionSummary(me.supabase, normalizedPostId, me.id);
-    if (!summary.ok) return me.applyCookies(failPrivate());
+    const payload = data as {
+      post_id?: string;
+      reaction_counts?: Record<string, number>;
+      viewer_reaction?: string | null;
+    };
 
     return me.applyCookies(
       jsonPrivate({
-        postId: normalizedPostId,
-        reactionCounts: summary.reactionCounts,
-        viewerReaction: summary.viewerReaction,
+        postId: payload.post_id ?? normalizedPostId,
+        reactionCounts: payload.reaction_counts ?? emptyReactionCounts(),
+        viewerReaction: payload.viewer_reaction ?? null,
       }),
     );
   } catch {

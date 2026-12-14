@@ -1,5 +1,5 @@
 import { isValidReportStatus } from "@/lib/community/constants";
-import { authorizeModerator, failPrivate, fetchPublicHandlesMap, jsonPrivate } from "@/lib/community/server";
+import { authorizeModerator, failPrivate, jsonPrivate } from "@/lib/community/server";
 import { allowRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -7,9 +7,8 @@ export const dynamic = "force-dynamic";
 const DEFAULT_QUEUE_LIMIT = 20;
 const MAX_QUEUE_LIMIT = 50;
 
-type ReportRow = {
+type ReportQueueRpcRow = {
   id: string;
-  reporter_id: string;
   target_type: "post" | "comment" | "user";
   target_id: string;
   reason: string;
@@ -18,37 +17,18 @@ type ReportRow = {
   created_at: string;
   updated_at: string;
   reviewed_at: string | null;
-  reviewed_by: string | null;
+  reporter_handle: string;
+  reviewed_by_handle: string | null;
+  target_preview: Record<string, unknown> | null;
 };
 
-type PostSnippetRow = {
+type ActionLogRpcRow = {
   id: string;
-  author_id: string;
-  topic: string;
-  post_type: string;
-  content: string;
-  content_warning: string | null;
-  status: string;
-  created_at: string;
-  deleted_at: string | null;
-};
-
-type CommentSnippetRow = {
-  id: string;
-  post_id: string;
-  author_id: string;
-  content: string;
-  status: string;
-  created_at: string;
-  deleted_at: string | null;
-};
-
-type ActionRow = {
-  id: string;
-  moderator_id: string;
+  moderator_handle: string;
   action_type: string;
   target_type: string;
   target_id: string;
+  target_handle: string | null;
   report_id: string | null;
   reason: string;
   internal_note: string | null;
@@ -81,179 +61,79 @@ export async function GET(request: Request) {
       return mod.applyCookies(jsonPrivate({ error: "Invalid pagination parameters." }, { status: 400 }));
     }
 
-    let reportQuery = mod.supabase
-      .from("community_reports")
-      .select("id, reporter_id, target_type, target_id, reason, description, status, created_at, updated_at, reviewed_at, reviewed_by");
-
-    if (statusParam !== "all") {
-      reportQuery = reportQuery.eq("status", statusParam);
-    }
-
-    const [reportsRes, actionsRes] = await Promise.all([
-      reportQuery.order("created_at", { ascending: false }).range(offset, offset + limit),
-      mod.supabase
-        .from("moderation_actions")
-        .select("id, moderator_id, action_type, target_type, target_id, report_id, reason, internal_note, created_at")
-        .order("created_at", { ascending: false })
-        .limit(40),
+    const [reportsRes, actionsRes, circleReportsRes] = await Promise.all([
+      mod.supabase.rpc("get_moderation_reports_queue", {
+        p_status: statusParam,
+        p_limit: limit + 1,
+        p_offset: offset,
+      }),
+      mod.supabase.rpc("get_moderation_actions_log", {
+        p_limit: 40,
+      }),
+      mod.supabase.rpc("get_moderation_escalated_circle_reports", {
+        p_status: statusParam,
+        p_limit: 20,
+        p_offset: 0,
+      }),
     ]);
 
     if (reportsRes.error || actionsRes.error) {
       return mod.applyCookies(failPrivate());
     }
 
-    const rawReports = (reportsRes.data ?? []) as ReportRow[];
+    const rawReports = (Array.isArray(reportsRes.data) ? reportsRes.data : []) as ReportQueueRpcRow[];
     const hasMore = rawReports.length > limit;
     const reportRows = hasMore ? rawReports.slice(0, limit) : rawReports;
-    const actionRows = (actionsRes.data ?? []) as ActionRow[];
+    const actionRows = (Array.isArray(actionsRes.data) ? actionsRes.data : []) as ActionLogRpcRow[];
+    const circleRows = (
+      !circleReportsRes.error && Array.isArray(circleReportsRes.data) ? circleReportsRes.data : []
+    ) as Array<Record<string, unknown>>;
 
-    const postIds = reportRows.filter((r) => r.target_type === "post").map((r) => r.target_id);
-    const commentIds = reportRows.filter((r) => r.target_type === "comment").map((r) => r.target_id);
-    const userTargetIds = reportRows.filter((r) => r.target_type === "user").map((r) => r.target_id);
-
-    const [postsRes, commentsRes] = await Promise.all([
-      postIds.length > 0
-        ? mod.supabase
-            .from("community_posts")
-            .select("id, author_id, topic, post_type, content, content_warning, status, created_at, deleted_at")
-            .in("id", postIds)
-        : Promise.resolve({ data: [], error: null }),
-      commentIds.length > 0
-        ? mod.supabase
-            .from("community_comments")
-            .select("id, post_id, author_id, content, status, created_at, deleted_at")
-            .in("id", commentIds)
-        : Promise.resolve({ data: [], error: null }),
-    ]);
-
-    const postMap = new Map<string, PostSnippetRow>();
-    for (const p of (postsRes.data ?? []) as PostSnippetRow[]) {
-      postMap.set(p.id, p);
-    }
-    const commentMap = new Map<string, CommentSnippetRow>();
-    for (const c of (commentsRes.data ?? []) as CommentSnippetRow[]) {
-      commentMap.set(c.id, c);
-    }
-
-    const allUserIds = new Set<string>();
-    for (const r of reportRows) {
-      allUserIds.add(r.reporter_id);
-      if (r.reviewed_by) allUserIds.add(r.reviewed_by);
-      if (r.target_type === "user") allUserIds.add(r.target_id);
-    }
-    for (const p of postMap.values()) allUserIds.add(p.author_id);
-    for (const c of commentMap.values()) allUserIds.add(c.author_id);
-    for (const a of actionRows) {
-      allUserIds.add(a.moderator_id);
-      if (a.target_type === "user") allUserIds.add(a.target_id);
-    }
-
-    const statusTargetUserIds = Array.from(
-      new Set<string>([
-        ...userTargetIds,
-        ...Array.from(postMap.values()).map((p) => p.author_id),
-        ...Array.from(commentMap.values()).map((c) => c.author_id),
-      ]),
-    );
-
-    const [handles, userStatusRes] = await Promise.all([
-      fetchPublicHandlesMap(mod.supabase, Array.from(allUserIds)),
-      statusTargetUserIds.length > 0
-        ? mod.supabase.rpc("get_moderation_user_statuses", {
-            target_user_ids: statusTargetUserIds,
-          })
-        : Promise.resolve({ data: [], error: null }),
-    ]);
-
-    const accountStatusMap = new Map<string, string>();
-    if (Array.isArray(userStatusRes.data)) {
-      for (const row of userStatusRes.data as Array<{ user_id?: string; account_status?: string }>) {
-        if (row.user_id && row.account_status) {
-          accountStatusMap.set(row.user_id, row.account_status);
-        }
-      }
-    }
-
-    const reports = reportRows.map((r) => {
-      let targetPreview: {
-        kind: "post" | "comment" | "user";
-        authorHandle: string;
-        accountStatus: string | null;
-        content?: string;
-        contentWarning?: string | null;
-        status?: string;
-        topic?: string;
-        postType?: string;
-        postId?: string;
-        createdAt?: string;
-      } | null = null;
-
-      if (r.target_type === "post") {
-        const p = postMap.get(r.target_id);
-        if (p) {
-          targetPreview = {
-            kind: "post",
-            authorHandle: handles.get(p.author_id) ?? "kalma_member",
-            accountStatus: accountStatusMap.get(p.author_id) ?? null,
-            content: p.deleted_at ? "[Deleted by author]" : p.content,
-            contentWarning: p.content_warning,
-            status: p.status,
-            topic: p.topic,
-            postType: p.post_type,
-            createdAt: p.created_at,
-          };
-        }
-      } else if (r.target_type === "comment") {
-        const c = commentMap.get(r.target_id);
-        if (c) {
-          targetPreview = {
-            kind: "comment",
-            authorHandle: handles.get(c.author_id) ?? "kalma_member",
-            accountStatus: accountStatusMap.get(c.author_id) ?? null,
-            content: c.deleted_at ? "[Deleted by author]" : c.content,
-            status: c.status,
-            postId: c.post_id,
-            createdAt: c.created_at,
-          };
-        }
-      } else {
-        targetPreview = {
-          kind: "user",
-          authorHandle: handles.get(r.target_id) ?? "kalma_member",
-          accountStatus: accountStatusMap.get(r.target_id) ?? null,
-        };
-      }
-
-      return {
-        id: r.id,
-        targetType: r.target_type,
-        targetId: r.target_id,
-        reason: r.reason,
-        description: r.description,
-        status: r.status,
-        createdAt: r.created_at,
-        updatedAt: r.updated_at,
-        reviewedAt: r.reviewed_at,
-        reporterHandle: handles.get(r.reporter_id) ?? "kalma_member",
-        reviewedByHandle: r.reviewed_by ? handles.get(r.reviewed_by) ?? "kalma_moderator" : null,
-        targetPreview,
-      };
-    });
+    const reports = reportRows.map((r) => ({
+      id: r.id,
+      targetType: r.target_type,
+      targetId: r.target_id,
+      reason: r.reason,
+      description: r.description,
+      status: r.status,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      reviewedAt: r.reviewed_at,
+      reporterHandle: r.reporter_handle || "kalma_member",
+      reviewedByHandle: r.reviewed_by_handle,
+      targetPreview: r.target_preview,
+    }));
 
     const actions = actionRows.map((a) => ({
       id: a.id,
-      moderatorHandle: handles.get(a.moderator_id) ?? "kalma_moderator",
+      moderatorHandle: a.moderator_handle || "kalma_moderator",
       actionType: a.action_type,
       targetType: a.target_type,
       targetId: a.target_id,
-      targetHandle: a.target_type === "user" ? handles.get(a.target_id) ?? "kalma_member" : null,
+      targetHandle: a.target_handle,
       reportId: a.report_id,
       reason: a.reason,
       internalNote: a.internal_note,
       createdAt: a.created_at,
     }));
 
-    return mod.applyCookies(jsonPrivate({ reports, hasMore, actions }));
+    const circleReports = circleRows.map((cr) => ({
+      id: String(cr.id),
+      circleId: String(cr.circle_id),
+      circleName: String(cr.circle_name || "Support Circle"),
+      targetType: String(cr.target_type),
+      targetId: String(cr.target_id),
+      reason: String(cr.reason),
+      description: typeof cr.description === "string" ? cr.description : null,
+      status: String(cr.status),
+      createdAt: String(cr.created_at),
+      reviewedAt: typeof cr.reviewed_at === "string" ? cr.reviewed_at : null,
+      reporterHandle: String(cr.reporter_handle || "kalma_member"),
+      reviewedByHandle: typeof cr.reviewed_by_handle === "string" ? cr.reviewed_by_handle : null,
+      targetPreview: cr.target_preview && typeof cr.target_preview === "object" ? cr.target_preview : null,
+    }));
+
+    return mod.applyCookies(jsonPrivate({ reports, hasMore, actions, circleReports }));
   } catch {
     return failPrivate();
   }

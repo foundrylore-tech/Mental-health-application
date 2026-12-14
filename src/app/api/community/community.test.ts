@@ -76,6 +76,19 @@ type StoredConsent = {
   accepted_at: string;
 };
 
+type StoredAccountWarning = {
+  id: string;
+  user_id: string;
+  issued_by: string;
+  moderation_action_id: string | null;
+  report_id: string | null;
+  target_type: string;
+  target_id: string | null;
+  policy_reason: string;
+  created_at: string;
+  acknowledged_at: string | null;
+};
+
 const USER_ALICE = "11111111-1111-4111-8111-111111111111";
 const USER_BOB = "22222222-2222-4222-8222-222222222222";
 const USER_MOD = "33333333-3333-4333-8333-333333333333";
@@ -99,6 +112,7 @@ const state = vi.hoisted(() => ({
   blocks: [] as StoredBlock[],
   reports: [] as StoredReport[],
   modActions: [] as StoredModAction[],
+  accountWarnings: [] as StoredAccountWarning[],
   rateLimitAllowed: true,
   throwDbError: false,
   clockMs: Date.parse("2026-12-13T10:00:00.000Z"),
@@ -387,9 +401,34 @@ vi.mock("@/lib/supabase/server", () => ({
             created_at: nowIso(),
           };
           state.modActions.push(actionRow);
+
+          let warningId: string | null = null;
+          if (actionType === "issue_warning") {
+            let targetUserId: string | null = null;
+            if (targetType === "user") targetUserId = targetId;
+            if (targetType === "post") targetUserId = state.posts.find((x) => x.id === targetId)?.author_id ?? null;
+            if (targetType === "comment") targetUserId = state.comments.find((x) => x.id === targetId)?.author_id ?? null;
+            if (targetUserId) {
+              warningId = nextUuid();
+              state.accountWarnings.push({
+                id: warningId,
+                user_id: targetUserId,
+                issued_by: viewerId,
+                moderation_action_id: actionRow.id,
+                report_id: reportId,
+                target_type: targetType,
+                target_id: targetId,
+                policy_reason: reason,
+                created_at: actionRow.created_at,
+                acknowledged_at: null,
+              });
+            }
+          }
+
           return {
             data: {
               action_id: actionRow.id,
+              warning_id: warningId,
               action_type: actionRow.action_type,
               target_type: actionRow.target_type,
               target_id: actionRow.target_id,
@@ -398,6 +437,421 @@ vi.mock("@/lib/supabase/server", () => ({
             },
             error: null,
           };
+        }
+
+        if (fn === "get_my_account_warnings") {
+          if (!isActiveOnboarded(viewerId)) return { data: [], error: null };
+          return {
+            data: state.accountWarnings
+              .filter((w) => w.user_id === viewerId)
+              .sort((a, b) => b.created_at.localeCompare(a.created_at))
+              .map((w) => ({
+                id: w.id,
+                target_type: w.target_type,
+                policy_reason: w.policy_reason,
+                created_at: w.created_at,
+                acknowledged_at: w.acknowledged_at,
+              })),
+            error: null,
+          };
+        }
+
+        if (fn === "acknowledge_account_warning") {
+          if (!isActiveOnboarded(viewerId)) {
+            return { data: null, error: { message: "Authentication required" } };
+          }
+          const warning = state.accountWarnings.find(
+            (w) => w.id === args.p_warning_id && w.user_id === viewerId,
+          );
+          if (!warning) {
+            return { data: null, error: { message: "Warning not found" } };
+          }
+          if (!warning.acknowledged_at) {
+            warning.acknowledged_at = nowIso();
+          }
+          return { data: warning.acknowledged_at, error: null };
+        }
+
+        if (fn === "get_community_posts_feed") {
+          if (!isActiveOnboarded(viewerId)) return { data: [], error: null };
+          const pTopic = args.p_topic ? String(args.p_topic) : null;
+          const pPostType = args.p_post_type ? String(args.p_post_type) : null;
+          const pPostId = args.p_post_id ? String(args.p_post_id) : null;
+          const pLimit = Number(args.p_limit ?? 15);
+          const pOffset = Number(args.p_offset ?? 0);
+
+          const filtered = state.posts
+            .filter(
+              (p) =>
+                p.status === "approved" &&
+                p.deleted_at === null &&
+                !isBlockedBetween(viewerId, p.author_id) &&
+                (!pPostId || p.id === pPostId) &&
+                (!pTopic || p.topic === pTopic) &&
+                (!pPostType || p.post_type === pPostType),
+            )
+            .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+            .slice(pOffset, pOffset + pLimit);
+
+          const out = filtered.map((p) => {
+            const visibleReacts = state.reactions.filter(
+              (r) => r.post_id === p.id && !isBlockedBetween(viewerId, r.user_id),
+            );
+            const reactionCounts = {
+              "sending-support": visibleReacts.filter((r) => r.reaction_type === "sending-support").length,
+              "i-understand": visibleReacts.filter((r) => r.reaction_type === "i-understand").length,
+              "thank-you": visibleReacts.filter((r) => r.reaction_type === "thank-you").length,
+              "celebrating-you": visibleReacts.filter((r) => r.reaction_type === "celebrating-you").length,
+            };
+            const viewerReaction =
+              state.reactions.find((r) => r.post_id === p.id && r.user_id === viewerId)?.reaction_type ?? null;
+            const commentCount = state.comments.filter(
+              (c) =>
+                c.post_id === p.id &&
+                c.status === "approved" &&
+                c.deleted_at === null &&
+                !isBlockedBetween(viewerId, c.author_id),
+            ).length;
+
+            return {
+              id: p.id,
+              author_handle: state.profileByUser.get(p.author_id)?.handle ?? "kalma_member",
+              is_own: p.author_id === viewerId,
+              topic: p.topic,
+              post_type: p.post_type,
+              content: p.content,
+              content_warning: p.content_warning,
+              status: p.status,
+              created_at: p.created_at,
+              updated_at: p.updated_at,
+              reaction_counts: reactionCounts,
+              viewer_reaction: viewerReaction,
+              comment_count: commentCount,
+            };
+          });
+
+          return { data: out, error: null };
+        }
+
+        if (fn === "get_community_comments_page") {
+          if (!isActiveOnboarded(viewerId)) return { data: [], error: null };
+          const postId = String(args.p_post_id);
+          const pLimit = Number(args.p_limit ?? 20);
+          const pOffset = Number(args.p_offset ?? 0);
+          const post = state.posts.find((p) => p.id === postId);
+          if (!post || post.status !== "approved" || post.deleted_at !== null || isBlockedBetween(viewerId, post.author_id)) {
+            return { data: [], error: null };
+          }
+          const rows = state.comments
+            .filter(
+              (c) =>
+                c.post_id === postId &&
+                c.status === "approved" &&
+                c.deleted_at === null &&
+                !isBlockedBetween(viewerId, c.author_id),
+            )
+            .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+            .slice(pOffset, pOffset + pLimit)
+            .map((c) => ({
+              id: c.id,
+              post_id: c.post_id,
+              author_handle: state.profileByUser.get(c.author_id)?.handle ?? "kalma_member",
+              is_own: c.author_id === viewerId,
+              content: c.content,
+              status: c.status,
+              created_at: c.created_at,
+              updated_at: c.updated_at,
+            }));
+          return { data: rows, error: null };
+        }
+
+        if (fn === "set_community_reaction") {
+          if (!isActiveOnboarded(viewerId)) return { data: null, error: { code: "42501", message: "Forbidden" } };
+          const postId = String(args.p_post_id);
+          const reactionType = args.p_reaction_type ? String(args.p_reaction_type) : null;
+          const post = state.posts.find((p) => p.id === postId);
+          if (!post || post.status !== "approved" || post.deleted_at !== null || isBlockedBetween(viewerId, post.author_id)) {
+            return { data: null, error: { message: "Post unavailable" } };
+          }
+          if (reactionType === null) {
+            state.reactions = state.reactions.filter((r) => !(r.post_id === postId && r.user_id === viewerId));
+          } else {
+            const existing = state.reactions.find((r) => r.post_id === postId && r.user_id === viewerId);
+            if (existing) existing.reaction_type = reactionType;
+            else {
+              state.reactions.push({
+                id: nextUuid(),
+                post_id: postId,
+                user_id: viewerId,
+                reaction_type: reactionType,
+                created_at: nowIso(),
+              });
+            }
+          }
+          const visibleReacts = state.reactions.filter(
+            (r) => r.post_id === postId && !isBlockedBetween(viewerId, r.user_id),
+          );
+          return {
+            data: {
+              post_id: postId,
+              reaction_counts: {
+                "sending-support": visibleReacts.filter((r) => r.reaction_type === "sending-support").length,
+                "i-understand": visibleReacts.filter((r) => r.reaction_type === "i-understand").length,
+                "thank-you": visibleReacts.filter((r) => r.reaction_type === "thank-you").length,
+                "celebrating-you": visibleReacts.filter((r) => r.reaction_type === "celebrating-you").length,
+              },
+              viewer_reaction: reactionType,
+            },
+            error: null,
+          };
+        }
+
+        if (fn === "get_my_blocked_members") {
+          if (!isActiveOnboarded(viewerId)) return { data: [], error: null };
+          const rows = state.blocks
+            .filter((b) => b.blocker_id === viewerId)
+            .sort((a, b) => b.created_at.localeCompare(a.created_at))
+            .map((b) => ({
+              id: b.id,
+              handle: state.profileByUser.get(b.blocked_id)?.handle ?? "kalma_member",
+              created_at: b.created_at,
+            }));
+          return { data: rows, error: null };
+        }
+
+        if (fn === "block_community_member") {
+          if (!isActiveOnboarded(viewerId)) return { data: null, error: { code: "42501", message: "Forbidden" } };
+          let targetUserId: string | null = null;
+          if (args.p_post_id) {
+            targetUserId = state.posts.find((p) => p.id === args.p_post_id)?.author_id ?? null;
+          } else if (args.p_comment_id) {
+            targetUserId = state.comments.find((c) => c.id === args.p_comment_id)?.author_id ?? null;
+          } else if (args.p_handle) {
+            const norm = String(args.p_handle).trim().toLowerCase();
+            for (const [uid, p] of state.profileByUser.entries()) {
+              if (p.onboarding_completed && p.normalized_handle === norm) targetUserId = uid;
+            }
+          }
+          if (!targetUserId) return { data: null, error: { message: "Member not found" } };
+          if (targetUserId === viewerId) return { data: null, error: { message: "Cannot block yourself" } };
+          if (state.blocks.some((b) => b.blocker_id === viewerId && b.blocked_id === targetUserId)) {
+            return { data: null, error: { code: "23505", message: "Duplicate block" } };
+          }
+          const block: StoredBlock = {
+            id: nextUuid(),
+            blocker_id: viewerId,
+            blocked_id: targetUserId,
+            created_at: nowIso(),
+          };
+          state.blocks.push(block);
+          return {
+            data: [
+              {
+                id: block.id,
+                handle: state.profileByUser.get(targetUserId)?.handle ?? "kalma_member",
+                created_at: block.created_at,
+              },
+            ],
+            error: null,
+          };
+        }
+
+        if (fn === "unblock_community_member") {
+          if (!isActiveOnboarded(viewerId)) return { data: false, error: { code: "42501", message: "Forbidden" } };
+          const before = state.blocks.length;
+          if (args.p_block_id) {
+            state.blocks = state.blocks.filter((b) => !(b.id === args.p_block_id && b.blocker_id === viewerId));
+          } else if (args.p_handle) {
+            const norm = String(args.p_handle).trim().toLowerCase();
+            let targetId: string | null = null;
+            for (const [uid, p] of state.profileByUser.entries()) {
+              if (p.normalized_handle === norm) targetId = uid;
+            }
+            if (targetId) {
+              state.blocks = state.blocks.filter((b) => !(b.blocked_id === targetId && b.blocker_id === viewerId));
+            }
+          }
+          return { data: state.blocks.length < before, error: null };
+        }
+
+        if (fn === "submit_community_report") {
+          if (!isActiveOnboarded(viewerId)) return { data: null, error: { code: "42501", message: "Forbidden" } };
+          const targetType = String(args.p_target_type) as "post" | "comment" | "user";
+          let resolvedTarget: string | null = null;
+          let targetAuthor: string | null = null;
+          if (targetType === "post") {
+            const p = state.posts.find((x) => x.id === args.p_target_id && !x.deleted_at);
+            if (!p) return { data: null, error: { message: "Target not found" } };
+            resolvedTarget = p.id;
+            targetAuthor = p.author_id;
+          } else if (targetType === "comment") {
+            const c = state.comments.find((x) => x.id === args.p_target_id && !x.deleted_at);
+            if (!c) return { data: null, error: { message: "Target not found" } };
+            resolvedTarget = c.id;
+            targetAuthor = c.author_id;
+          } else {
+            if (args.p_handle) {
+              const norm = String(args.p_handle).trim().toLowerCase();
+              for (const [uid, p] of state.profileByUser.entries()) {
+                if (p.onboarding_completed && p.normalized_handle === norm) resolvedTarget = uid;
+              }
+            } else {
+              resolvedTarget = args.p_target_id ? String(args.p_target_id) : null;
+            }
+            if (!resolvedTarget) return { data: null, error: { message: "Member not found" } };
+            targetAuthor = resolvedTarget;
+          }
+          if (targetAuthor === viewerId) {
+            return { data: null, error: { message: "Cannot report your own content" } };
+          }
+          const dup = state.reports.some(
+            (r) =>
+              r.reporter_id === viewerId &&
+              r.target_type === targetType &&
+              r.target_id === resolvedTarget &&
+              (r.status === "pending" || r.status === "under_review"),
+          );
+          if (dup) return { data: null, error: { code: "23505", message: "Duplicate open report" } };
+          const ts = nowIso();
+          const rep: StoredReport = {
+            id: nextUuid(),
+            reporter_id: viewerId,
+            target_type: targetType,
+            target_id: resolvedTarget,
+            reason: String(args.p_reason),
+            description: args.p_description ? String(args.p_description) : null,
+            status: "pending",
+            created_at: ts,
+            updated_at: ts,
+            reviewed_at: null,
+            reviewed_by: null,
+          };
+          state.reports.push(rep);
+          return {
+            data: [
+              {
+                id: rep.id,
+                target_type: rep.target_type,
+                reason: rep.reason,
+                status: rep.status,
+                created_at: rep.created_at,
+              },
+            ],
+            error: null,
+          };
+        }
+
+        if (fn === "get_my_community_reports") {
+          if (!isActiveOnboarded(viewerId)) return { data: [], error: null };
+          return {
+            data: state.reports
+              .filter((r) => r.reporter_id === viewerId)
+              .sort((a, b) => b.created_at.localeCompare(a.created_at))
+              .map((r) => ({
+                id: r.id,
+                target_type: r.target_type,
+                target_id: r.target_id,
+                reason: r.reason,
+                status: r.status,
+                created_at: r.created_at,
+                reviewed_at: r.reviewed_at,
+              })),
+            error: null,
+          };
+        }
+
+        if (fn === "get_moderation_reports_queue") {
+          if (!isModOrAdmin(viewerId)) {
+            return { data: null, error: { message: "Forbidden: active moderator or admin role required" } };
+          }
+          const pStatus = args.p_status ? String(args.p_status) : "pending";
+          const pLimit = Number(args.p_limit ?? 20);
+          const pOffset = Number(args.p_offset ?? 0);
+          const rows = state.reports
+            .filter((r) => pStatus === "all" || r.status === pStatus)
+            .sort((a, b) => b.created_at.localeCompare(a.created_at))
+            .slice(pOffset, pOffset + pLimit)
+            .map((r) => {
+              let target_preview: Record<string, unknown> | null = null;
+              if (r.target_type === "post") {
+                const cp = state.posts.find((p) => p.id === r.target_id);
+                if (cp) {
+                  target_preview = {
+                    kind: "post",
+                    authorHandle: state.profileByUser.get(cp.author_id)?.handle ?? "kalma_member",
+                    accountStatus: state.accessByUser.get(cp.author_id)?.account_status ?? "active",
+                    content: cp.deleted_at ? "[Deleted by author]" : cp.content,
+                    contentWarning: cp.content_warning,
+                    status: cp.status,
+                    topic: cp.topic,
+                    postType: cp.post_type,
+                    createdAt: cp.created_at,
+                  };
+                }
+              } else if (r.target_type === "comment") {
+                const cc = state.comments.find((c) => c.id === r.target_id);
+                if (cc) {
+                  target_preview = {
+                    kind: "comment",
+                    authorHandle: state.profileByUser.get(cc.author_id)?.handle ?? "kalma_member",
+                    accountStatus: state.accessByUser.get(cc.author_id)?.account_status ?? "active",
+                    content: cc.deleted_at ? "[Deleted by author]" : cc.content,
+                    status: cc.status,
+                    postId: cc.post_id,
+                    createdAt: cc.created_at,
+                  };
+                }
+              } else if (r.target_type === "user") {
+                target_preview = {
+                  kind: "user",
+                  authorHandle: state.profileByUser.get(r.target_id)?.handle ?? "kalma_member",
+                  accountStatus: state.accessByUser.get(r.target_id)?.account_status ?? "active",
+                };
+              }
+              return {
+                id: r.id,
+                target_type: r.target_type,
+                target_id: r.target_id,
+                reason: r.reason,
+                description: r.description,
+                status: r.status,
+                created_at: r.created_at,
+                updated_at: r.updated_at,
+                reviewed_at: r.reviewed_at,
+                reporter_handle: state.profileByUser.get(r.reporter_id)?.handle ?? "kalma_member",
+                reviewed_by_handle: r.reviewed_by
+                  ? state.profileByUser.get(r.reviewed_by)?.handle ?? "kalma_moderator"
+                  : null,
+                target_preview,
+              };
+            });
+          return { data: rows, error: null };
+        }
+
+        if (fn === "get_moderation_actions_log") {
+          if (!isModOrAdmin(viewerId)) {
+            return { data: null, error: { message: "Forbidden: active moderator or admin role required" } };
+          }
+          const pLimit = Number(args.p_limit ?? 40);
+          const rows = [...state.modActions]
+            .sort((a, b) => b.created_at.localeCompare(a.created_at))
+            .slice(0, pLimit)
+            .map((a) => ({
+              id: a.id,
+              moderator_handle: state.profileByUser.get(a.moderator_id)?.handle ?? "kalma_moderator",
+              action_type: a.action_type,
+              target_type: a.target_type,
+              target_id: a.target_id,
+              target_handle:
+                a.target_type === "user"
+                  ? state.profileByUser.get(a.target_id)?.handle ?? "kalma_member"
+                  : null,
+              report_id: a.report_id,
+              reason: a.reason,
+              internal_note: a.internal_note,
+              created_at: a.created_at,
+            }));
+          return { data: rows, error: null };
         }
 
         return { data: null, error: { message: `Unsupported RPC ${fn}` } };
@@ -746,6 +1200,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+import * as warningsRoute from "@/app/api/account/warnings/route";
 import * as blocksRoute from "@/app/api/community/blocks/route";
 import * as commentsRoute from "@/app/api/community/comments/route";
 import * as postsRoute from "@/app/api/community/posts/route";
@@ -786,6 +1241,7 @@ describe("Phase 6 Community & Moderation API integration suite", () => {
     state.blocks = [];
     state.reports = [];
     state.modActions = [];
+    state.accountWarnings = [];
     state.accessByUser = new Map([
       [USER_ALICE, { role: "member", account_status: "active" }],
       [USER_BOB, { role: "member", account_status: "active" }],
@@ -1311,6 +1767,68 @@ describe("Phase 6 Community & Moderation API integration suite", () => {
     // Suspended Bob is immediately locked out of Community APIs
     actAs(USER_BOB);
     expect((await postsRoute.GET(req("/api/community/posts"))).status).toBe(403);
+  });
+
+  it("delivers user-facing guidelines warnings without exposing internal notes or another user's warnings", async () => {
+    actAs(USER_BOB);
+    const postRes = await postsRoute.POST(
+      req("/api/community/posts", {
+        method: "POST",
+        body: JSON.stringify({
+          topic: "general-support",
+          postType: "discussion",
+          content: "Please stop taking medication cold turkey.",
+          guidelinesConfirmed: true,
+        }),
+      }),
+    );
+    const postId = ((await postRes.json()) as { post: { id: string } }).post.id;
+
+    actAs(USER_MOD);
+    const warnRes = await modActionsRoute.POST(
+      req("/api/moderation/actions", {
+        method: "POST",
+        body: JSON.stringify({
+          actionType: "issue_warning",
+          targetType: "post",
+          targetId: postId,
+          reason: "Please avoid giving medical or medication advice.",
+          internalNote: "Private moderator note — never visible to members.",
+        }),
+      }),
+    );
+    expect(warnRes.status).toBe(200);
+    expect(state.accountWarnings).toHaveLength(1);
+
+    // Alice cannot see Bob's warning
+    actAs(USER_ALICE);
+    const aliceWarnings = (await (await warningsRoute.GET(req("/api/account/warnings"))).json()) as {
+      warnings: unknown[];
+    };
+    expect(aliceWarnings.warnings).toHaveLength(0);
+
+    // Bob sees the warning reason, never internalNote or issuer UUID, and can acknowledge it
+    actAs(USER_BOB);
+    const bobWarningsRes = await warningsRoute.GET(req("/api/account/warnings"));
+    expect(bobWarningsRes.status).toBe(200);
+    const bobWarningsText = await bobWarningsRes.text();
+    expect(bobWarningsText).toContain("Please avoid giving medical or medication advice.");
+    expect(bobWarningsText).not.toContain("Private moderator note");
+    expect(bobWarningsText).not.toContain(USER_MOD);
+    const bobWarnings = JSON.parse(bobWarningsText) as {
+      warnings: Array<{ id: string; acknowledgedAt: string | null }>;
+    };
+    expect(bobWarnings.warnings).toHaveLength(1);
+    expect(bobWarnings.warnings[0].acknowledgedAt).toBeNull();
+
+    const ackRes = await warningsRoute.POST(
+      req("/api/account/warnings", {
+        method: "POST",
+        body: JSON.stringify({ warningId: bobWarnings.warnings[0].id }),
+      }),
+    );
+    expect(ackRes.status).toBe(200);
+    expect(state.accountWarnings[0].acknowledged_at).not.toBeNull();
   });
 
   it("enforces rate limiting and returns generic error responses on DB failures", async () => {
