@@ -1,10 +1,12 @@
 import {
   BookHeart,
+  Gamepad2,
   HeartHandshake,
   Home,
   LifeBuoy,
   MoreHorizontal,
   ShieldAlert,
+  Sparkles,
   Users,
   Wind,
   type LucideIcon,
@@ -44,6 +46,8 @@ export const moreNav: AppNavItem = {
 export const bottomNav: AppNavItem[] = [...primaryNav, moreNav];
 
 export const sidebarSecondaryNav: AppNavItem[] = [
+  { href: "/play", label: "Play", icon: Gamepad2, match: ["/play"] },
+  { href: "/challenges", label: "Daily Challenges", icon: Sparkles, match: ["/challenges"] },
   { href: "/support", label: "Support Center", icon: LifeBuoy, match: ["/support"] },
 ];
 

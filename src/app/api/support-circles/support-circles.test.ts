@@ -366,7 +366,10 @@ vi.mock("@/lib/supabase/server", () => ({
           }
           const ts = nowIso();
           const vis = String(args.p_visibility ?? "listed") as StoredCircle["visibility"];
-          const policy = vis === "private" ? "invite_only" : (String(args.p_join_policy ?? "open") as StoredCircle["join_policy"]);
+          const policy =
+            vis === "private" || vis === "unlisted"
+              ? "invite_only"
+              : (String(args.p_join_policy ?? "open") as StoredCircle["join_policy"]);
           const circle: StoredCircle = {
             id: nextUuid(),
             owner_id: uid,
@@ -462,7 +465,13 @@ vi.mock("@/lib/supabase/server", () => ({
           const hasPendingInvite = state.invitations.some(
             (i) => i.circle_id === cid && i.invitee_id === uid && i.status === "pending" && Date.parse(i.expires_at) > state.clockMs,
           );
-          if (c.visibility === "private" && mem?.status !== "active" && !hasPendingInvite && !isModOrAdmin(uid)) {
+          if (
+            (c.visibility === "private" || c.visibility === "unlisted") &&
+            mem?.status !== "active" &&
+            mem?.status !== "pending" &&
+            !hasPendingInvite &&
+            !isModOrAdmin(uid)
+          ) {
             return { data: [], error: null };
           }
           if (c.archived_at && mem?.status !== "active" && !isModOrAdmin(uid)) {
@@ -494,8 +503,8 @@ vi.mock("@/lib/supabase/server", () => ({
           if (!accept) return { data: null, error: { message: "You must accept the Support Circle guidelines before joining." } };
           const c = state.circles.find((x) => x.id === cid && !x.archived_at);
           if (!c) return { data: null, error: { message: "Support circle not found or archived" } };
-          if (c.visibility === "private" || c.join_policy === "invite_only") {
-            return { data: null, error: { message: "This circle is invite-only." } };
+          if (c.visibility === "private" || c.visibility === "unlisted" || c.join_policy === "invite_only") {
+            return { data: null, error: { message: "This support circle is invite-only." } };
           }
           const existing = state.memberships.find((m) => m.circle_id === cid && m.user_id === uid);
           if (existing?.status === "banned") return { data: null, error: { message: "You cannot join this support circle." } };
@@ -1342,9 +1351,21 @@ describe("Phase 7 Support Circles API & Security Integration Suite", () => {
     expect(invalidLimit.res.status).toBe(400);
   });
 
-  it("14-18: excludes private/unlisted/archived from directory, supports search/filters, and isolates private circles from non-members", async () => {
+  it("14-18: excludes private/unlisted/archived from directory, enforces unlisted invite-only, and isolates unlisted/private circles from non-members", async () => {
     const listed = await createCircleAs(USER_ALICE, { name: "Listed Calm Circle", topic: "stress-burnout" });
-    const unlisted = await createCircleAs(USER_BOB, { name: "Unlisted Link Circle", visibility: "unlisted", joinPolicy: "open" });
+    const unlistedOpenBlocked = await createCircleAs(USER_BOB, {
+      name: "Unlisted Open Blocked",
+      visibility: "unlisted",
+      joinPolicy: "open",
+    });
+    expect(unlistedOpenBlocked.res.status).toBe(400);
+
+    const unlisted = await createCircleAs(USER_BOB, {
+      name: "Unlisted Link Circle",
+      visibility: "unlisted",
+      joinPolicy: "invite_only",
+    });
+    expect(unlisted.res.status).toBe(201);
     const priv = await createCircleAs(USER_CAROL, { name: "Secret Private Circle", visibility: "private", joinPolicy: "invite_only" });
 
     setActor(USER_BOB);
@@ -1355,7 +1376,7 @@ describe("Phase 7 Support Circles API & Security Integration Suite", () => {
     expect(dirRes.status).toBe(200);
     expect(dirJson.directory.map((c) => c.id)).toEqual([listed.circleId]);
 
-    // Non-member cannot view private circle or unlisted posts
+    // Non-member cannot view private circle OR unlisted circle details, direct-join unlisted, or read unlisted posts
     const privDetail = await circleDetailRoute.GET(
       makeReq(`http://localhost:3000/api/support-circles/${priv.circleId}`),
       { params: Promise.resolve({ circleId: priv.circleId }) },
@@ -1363,11 +1384,45 @@ describe("Phase 7 Support Circles API & Security Integration Suite", () => {
     expect(privDetail.status).toBe(404);
 
     setActor(USER_ALICE);
+    const unlistedDetail = await circleDetailRoute.GET(
+      makeReq(`http://localhost:3000/api/support-circles/${unlisted.circleId}`),
+      { params: Promise.resolve({ circleId: unlisted.circleId }) },
+    );
+    expect(unlistedDetail.status).toBe(404);
+
+    const unlistedDirectJoin = await membershipRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${unlisted.circleId}/membership`, "POST", { acceptGuidelines: true }),
+      { params: Promise.resolve({ circleId: unlisted.circleId }) },
+    );
+    expect(unlistedDirectJoin.status).toBe(403);
+
     const unlistedPosts = await postsRoute.GET(
       makeReq(`http://localhost:3000/api/support-circles/${unlisted.circleId}/posts`),
       { params: Promise.resolve({ circleId: unlisted.circleId }) },
     );
     expect(unlistedPosts.status).toBe(403);
+
+    // Moderator / invited user can view detail, and invited user joins unlisted circle via explicit invitation
+    setActor(USER_MOD);
+    const modUnlistedDetail = await circleDetailRoute.GET(
+      makeReq(`http://localhost:3000/api/support-circles/${unlisted.circleId}`),
+      { params: Promise.resolve({ circleId: unlisted.circleId }) },
+    );
+    expect(modUnlistedDetail.status).toBe(200);
+
+    setActor(USER_BOB);
+    const inviteAlice = await circleInvitesRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${unlisted.circleId}/invitations`, "POST", { handle: "alice_calm" }),
+      { params: Promise.resolve({ circleId: unlisted.circleId }) },
+    );
+    expect(inviteAlice.status).toBe(201);
+
+    setActor(USER_ALICE);
+    const aliceInvitedDetail = await circleDetailRoute.GET(
+      makeReq(`http://localhost:3000/api/support-circles/${unlisted.circleId}`),
+      { params: Promise.resolve({ circleId: unlisted.circleId }) },
+    );
+    expect(aliceInvitedDetail.status).toBe(200);
   });
 
   it("19-25: enforces open/approval/invite-only join policies, guidelines consent, atomic capacity cap, no waitlist, and banned rejoin block", async () => {

@@ -47,12 +47,29 @@ describe("Phase 7 Support Circles SQL RLS & privilege verification", () => {
     expect(executableSql).toMatch(/REVOKE ALL ON FUNCTION public\.perform_global_circle_moderation_action\([\s\S]*?\) FROM PUBLIC, anon;/);
   });
 
-  it("enforces append-only audit log, private=invite_only constraint, and capacity limits", () => {
+  it("enforces append-only audit log, private/unlisted=invite_only constraint, and capacity limits", () => {
     expect(sql).toContain("BEFORE UPDATE OR DELETE ON public.support_circle_actions");
-    expect(sql).toContain("CONSTRAINT support_circles_private_invite_only CHECK (visibility <> 'private' OR join_policy = 'invite_only')");
+    expect(sql).toContain("CONSTRAINT support_circles_private_invite_only CHECK (visibility NOT IN ('private', 'unlisted') OR join_policy = 'invite_only')");
     expect(sql).toContain("member_limit integer NOT NULL DEFAULT 12 CHECK (member_limit >= 3 AND member_limit <= 12)");
     expect(sql).toContain("get_circle_moderation_queue");
     expect(sql).not.toMatch(/reporter_handle/i.source + /[\s\S]{0,80}FROM public\.support_circle_reports/);
+    expect(executableSql).not.toContain("visibility IN ('listed', 'unlisted')");
+    expect(executableSql).toContain("v_circle.visibility IN ('private', 'unlisted')");
+  });
+
+  it("verifies Phase 7 access correction migration pins search_path and closes unlisted UUID access", () => {
+    const correctionPath = path.resolve(process.cwd(), "docs/supabase-phase7-access-correction.sql");
+    const correctionSql = readFileSync(correctionPath, "utf8");
+    const execCorrection = correctionSql.replace(/--.*$/gm, "");
+    const definerMatches = execCorrection.match(/SECURITY DEFINER/g) ?? [];
+    const pinnedMatches = execCorrection.match(/SECURITY DEFINER\s+SET search_path = public/g) ?? [];
+    expect(definerMatches.length).toBe(4);
+    expect(pinnedMatches.length).toBe(4);
+    expect(execCorrection).toContain("OR (sc.visibility = 'listed' AND sc.archived_at IS NULL)");
+    expect(execCorrection).not.toContain("visibility IN ('listed', 'unlisted')");
+    expect(execCorrection).toContain("IF v_circle.visibility IN ('private', 'unlisted') OR v_circle.join_policy = 'invite_only' THEN");
+    expect(execCorrection).toContain("REVOKE ALL ON FUNCTION public.get_support_circle_detail(uuid) FROM PUBLIC, anon;");
+    expect(execCorrection).toContain("REVOKE ALL ON FUNCTION public.join_support_circle(uuid, boolean) FROM PUBLIC, anon;");
   });
 
   it("aligns support_circle_reports CHECK constraint with application REPORT_REASONS and avoids private tables", () => {

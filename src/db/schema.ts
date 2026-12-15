@@ -7,4 +7,4 @@ export * from "./modules/mood-entries";
 export * from "./modules/journal-entries";
 export * from "./modules/community";
 export * from "./modules/support-circles";
-
+export * from "./modules/activities";

@@ -58,7 +58,7 @@ export function SupportCircleCreateForm({ viewerHandle }: { viewerHandle: string
 
   function handleVisibilityChange(nextVis: CircleVisibility) {
     setVisibility(nextVis);
-    if (nextVis === "private") {
+    if (nextVis === "private" || nextVis === "unlisted") {
       setJoinPolicy("invite_only");
     }
   }
@@ -84,7 +84,7 @@ export function SupportCircleCreateForm({ viewerHandle }: { viewerHandle: string
           guidelines,
           topic,
           visibility,
-          joinPolicy: visibility === "private" ? "invite_only" : joinPolicy,
+          joinPolicy: visibility === "private" || visibility === "unlisted" ? "invite_only" : joinPolicy,
           themeTone,
           memberLimit,
         }),
@@ -202,8 +202,8 @@ export function SupportCircleCreateForm({ viewerHandle }: { viewerHandle: string
             <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
               Join policy
               <select
-                value={visibility === "private" ? "invite_only" : joinPolicy}
-                disabled={visibility === "private"}
+                value={visibility === "private" || visibility === "unlisted" ? "invite_only" : joinPolicy}
+                disabled={visibility === "private" || visibility === "unlisted"}
                 onChange={(e) => setJoinPolicy(e.target.value as CircleJoinPolicy)}
                 className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink disabled:opacity-60"
               >
@@ -214,8 +214,8 @@ export function SupportCircleCreateForm({ viewerHandle }: { viewerHandle: string
                 ))}
               </select>
               <span className="text-xs font-normal text-ink-faint">
-                {visibility === "private"
-                  ? "Private circles are always invite-only."
+                {visibility === "private" || visibility === "unlisted"
+                  ? "Private and unlisted circles are invite-only so access requires an invitation."
                   : CIRCLE_JOIN_POLICIES.find((p) => p.value === joinPolicy)?.description}
               </span>
             </label>

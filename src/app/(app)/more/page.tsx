@@ -1,4 +1,4 @@
-import { ChevronRight, HeartHandshake, Info, LifeBuoy, ScrollText, ShieldAlert, ShieldCheck, FileText, Scale, type LucideIcon } from "lucide-react";
+import { ChevronRight, Gamepad2, HeartHandshake, Info, LifeBuoy, ScrollText, ShieldAlert, ShieldCheck, Sparkles, FileText, Scale, Wind, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ThemeSelector } from "@/components/layout/theme-menu";
@@ -11,6 +11,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "More", robots: { index: false } };
 
 const links: { href: string; label: string; note: string; icon: LucideIcon }[] = [
+  { href: "/relax", label: "Relax", note: "Breathing, grounding, mindfulness, and soft sounds", icon: Wind },
+  { href: "/play", label: "Play", note: "Calm memory match, pattern puzzles, coloring, and hobby prompts", icon: Gamepad2 },
+  { href: "/challenges", label: "Daily Challenges", note: "One gentle optional idea at a time", icon: Sparkles },
   { href: "/support-circles", label: "Support Circles", note: "Small, topic-based peer groups (up to 12 peers)", icon: HeartHandshake },
   { href: "/support", label: "Support Center", note: "Help, resources and guidance", icon: LifeBuoy },
   { href: "/support/urgent", label: "Urgent help", note: "If you or someone else is in danger", icon: ShieldCheck },
@@ -27,7 +30,6 @@ const later = [
   "Account security",
   "Notification settings",
   "Data export and deletion",
-  "Play",
 ];
 
 export default async function MorePage() {

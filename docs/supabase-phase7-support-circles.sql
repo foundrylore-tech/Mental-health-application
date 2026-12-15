@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS public.support_circles (
   archived_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT support_circles_private_invite_only CHECK (visibility <> 'private' OR join_policy = 'invite_only')
+  CONSTRAINT support_circles_private_invite_only CHECK (visibility NOT IN ('private', 'unlisted') OR join_policy = 'invite_only')
 );
 
 CREATE INDEX IF NOT EXISTS support_circles_directory_idx
@@ -245,7 +245,7 @@ BEGIN
     RAISE EXCEPTION 'Circle names cannot claim official Kalma staff status or clinical, medical, or emergency care roles';
   END IF;
 
-  IF NEW.visibility = 'private' THEN
+  IF NEW.visibility IN ('private', 'unlisted') THEN
     NEW.join_policy := 'invite_only';
   END IF;
 
@@ -703,7 +703,7 @@ BEGIN
     RAISE EXCEPTION 'Active circle limit reached for this account.';
   END IF;
 
-  IF p_visibility = 'private' THEN
+  IF p_visibility IN ('private', 'unlisted') THEN
     v_effective_join_policy := 'invite_only';
   END IF;
 
@@ -960,7 +960,7 @@ BEGIN
     AND (
       vm.status = 'active'
       OR vm.status = 'pending'
-      OR (sc.visibility IN ('listed', 'unlisted') AND sc.archived_at IS NULL)
+      OR (sc.visibility = 'listed' AND sc.archived_at IS NULL)
       OR EXISTS (
         SELECT 1 FROM public.support_circle_invitations inv
         WHERE inv.circle_id = sc.id AND inv.invitee_id = v_uid AND inv.status = 'pending' AND inv.expires_at > now()
@@ -1021,7 +1021,7 @@ BEGIN
     END IF;
   END IF;
 
-  IF v_circle.visibility = 'private' OR v_circle.join_policy = 'invite_only' THEN
+  IF v_circle.visibility IN ('private', 'unlisted') OR v_circle.join_policy = 'invite_only' THEN
     RAISE EXCEPTION 'This support circle is invite-only.';
   END IF;
 
@@ -1444,7 +1444,7 @@ BEGIN
   FROM public.support_circle_memberships WHERE circle_id = p_circle_id AND status = 'active';
 
   v_next_visibility := COALESCE(p_visibility, v_circle.visibility);
-  v_next_join_policy := CASE WHEN v_next_visibility = 'private' THEN 'invite_only' ELSE COALESCE(p_join_policy, v_circle.join_policy) END;
+  v_next_join_policy := CASE WHEN v_next_visibility IN ('private', 'unlisted') THEN 'invite_only' ELSE COALESCE(p_join_policy, v_circle.join_policy) END;
   v_next_limit := COALESCE(p_member_limit, v_circle.member_limit);
 
   IF v_next_limit < v_active_count THEN

@@ -255,7 +255,7 @@ export function SupportCircleModerationPanel({
           guidelines,
           topic,
           visibility,
-          joinPolicy: visibility === "private" ? "invite_only" : joinPolicy,
+          joinPolicy: visibility === "private" || visibility === "unlisted" ? "invite_only" : joinPolicy,
           memberLimit,
         }),
       });
@@ -553,7 +553,7 @@ export function SupportCircleModerationPanel({
                   onChange={(e) => {
                     const nextVis = e.target.value as CircleVisibility;
                     setVisibility(nextVis);
-                    if (nextVis === "private") setJoinPolicy("invite_only");
+                    if (nextVis === "private" || nextVis === "unlisted") setJoinPolicy("invite_only");
                   }}
                   className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink"
                 >
@@ -567,8 +567,8 @@ export function SupportCircleModerationPanel({
               <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
                 Join policy
                 <select
-                  value={visibility === "private" ? "invite_only" : joinPolicy}
-                  disabled={visibility === "private"}
+                  value={visibility === "private" || visibility === "unlisted" ? "invite_only" : joinPolicy}
+                  disabled={visibility === "private" || visibility === "unlisted"}
                   onChange={(e) => setJoinPolicy(e.target.value as CircleJoinPolicy)}
                   className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink disabled:opacity-60"
                 >

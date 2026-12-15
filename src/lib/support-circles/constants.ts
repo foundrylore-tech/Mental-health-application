@@ -75,8 +75,8 @@ export const CIRCLE_VISIBILITIES = [
   },
   {
     value: "unlisted",
-    label: "Unlisted",
-    description: "Hidden from directory search; reachable only by direct link or invitation.",
+    label: "Unlisted (Invite Only)",
+    description: "Hidden from directory search; reachable only by valid invitation or active membership.",
   },
   {
     value: "private",
@@ -306,8 +306,15 @@ export function validateCircleInput(
     out.joinPolicy = input.joinPolicy;
   }
 
-  if (out.visibility === "private" && out.joinPolicy && out.joinPolicy !== "invite_only") {
-    return { ok: false, error: "Private circles must use the invite-only join policy." };
+  if (
+    (out.visibility === "private" || out.visibility === "unlisted") &&
+    out.joinPolicy &&
+    out.joinPolicy !== "invite_only"
+  ) {
+    return {
+      ok: false,
+      error: "Private and unlisted circles must use the invite-only join policy.",
+    };
   }
 
   if (input.themeTone !== undefined && input.themeTone !== null) {

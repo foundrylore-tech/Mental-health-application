@@ -1,0 +1,1050 @@
+PHASE 8 — RELAXATION ACTIVITIES, HOBBIES, MINI GAMES & DAILY CHALLENGES
+
+ROLE
+
+Act as a Principal Full-Stack Engineer, Senior UI/UX Designer, Creative Activity Developer, and Accessibility-Focused Product Engineer.
+
+We are continuing development of KALMA, a professional mental wellness and peer-support platform.
+
+Completed phases:
+
+- Phase 1: Product Foundation.
+- Phase 2: Design System and Application UI.
+- Phase 3: Authentication and User Identity.
+- Phase 4: Mood Check-in and Personal Mood History.
+- Phase 5: Private Journal and Encrypted Personal Reflections.
+- Phase 6: Community and Moderation.
+- Phase 7: Support Circles and Small Group Peer Support.
+
+Your assignment is Phase 8 ONLY.
+
+Build a polished and functional collection of relaxation exercises, enjoyable hobbies, interactive mini games, creative activities, and optional daily challenges.
+
+The objective is to give users a comfortable space where they can slow down, take a break, explore enjoyable activities, and find small moments of enjoyment.
+
+This is not a medical treatment platform.
+
+Do not promise that activities can cure anxiety, depression, or other mental health conditions.
+
+Prioritize excellent UX, accessibility, privacy, performance, and mobile-first implementation.
+
+1. INSPECT THE EXISTING PROJECT FIRST
+
+Inspect the actual project before implementation.
+
+Read:
+
+- All previous phase documentation.
+- "docs/AUTH-DATABASE-ARCHITECTURE.md"
+- "docs/PHASE-7-IMPLEMENTATION-REPORT.md"
+- "docs/PHASE-6-HARDENING-REPORT.md"
+- "docs/supabase-phase7-support-circles.sql"
+- "package.json"
+- "src/lib/navigation.ts"
+- "src/app/(app)/relax/page.tsx"
+- "src/app/(app)/home/page.tsx"
+- "src/app/(app)/support-circles/"
+- "src/components/app/"
+- "src/components/ui/"
+- Existing database migrations.
+- Existing Supabase server utilities.
+- Existing rate-limiting utilities.
+- Existing design tokens.
+
+Verify the existing implementation rather than relying exclusively on previous reports.
+
+Preserve:
+
+- Supabase Auth.
+- Existing UUID-based identity architecture.
+- PostgreSQL and Supabase RLS.
+- Existing Community.
+- Support Circles.
+- Mood Check-in.
+- Encrypted Private Journal.
+- Global moderation.
+- Existing Warm Lantern design system.
+
+Do not replace working systems.
+
+2. PHASE 7 SECURITY PRE-FLIGHT
+
+Before implementing new features, address the known Support Circles access-control issue.
+
+The existing "get_support_circle_detail()" SQL function allows an authenticated user with a circle ID to retrieve unlisted circle details even without an invitation or membership.
+
+Additionally, "join_support_circle()" does not consistently require an invitation for unlisted circles.
+
+Correct both behaviors.
+
+Requirements:
+
+1. Listed circles may display approved public directory information.
+2. Unlisted circles must not be discoverable through directory search.
+3. Unlisted circle details must require valid authorized access, such as an active membership or valid invitation.
+4. Direct API requests using a guessed or leaked circle ID must not bypass access controls.
+5. Unlisted and private circles must not permit unrestricted direct joining.
+6. Invitation acceptance must verify the intended recipient, invitation status, expiry, and membership capacity.
+7. Circle membership and discussion content must remain restricted to authorized members.
+8. Add regression tests for the identified access-control issue.
+9. Review actual RLS policies and SECURITY DEFINER functions.
+
+Where appropriate, enforce invite-only joining for unlisted and private circles at the database level.
+
+Do not destroy existing circle memberships or invitations.
+
+Create:
+
+"docs/PHASE-7-ACCESS-CORRECTION-REPORT.md"
+
+Apply and test the required migrations only against a dedicated development or staging database.
+
+If no staging database is available, complete the source-code and SQL review, generate the migrations, and explicitly mark live database validation as pending.
+
+Do not claim that the Support Circles security issue is fixed until the actual database policies and functions have been validated.
+
+Do not make destructive changes.
+
+3. PRODUCT VISION
+
+Create two connected experiences:
+
+A. RELAX
+
+A calm environment for:
+
+- Breathing exercises.
+- Grounding exercises.
+- Mindfulness.
+- Guided relaxation.
+- Relaxing sounds.
+- Short moments of rest.
+
+B. PLAY
+
+An enjoyable environment for:
+
+- Mini games.
+- Puzzles.
+- Digital coloring.
+- Creative hobbies.
+- Daily activities.
+- Gentle personal challenges.
+
+Core philosophy:
+
+"You deserve little moments of calm, creativity, and joy."
+
+The experience should not feel like another task or obligation.
+
+Users should be able to enter, enjoy an activity, and leave without pressure.
+
+4. RELAX MODULE
+
+Upgrade the current placeholder:
+
+"/relax"
+
+Create a complete Relax landing page.
+
+Suggested sections:
+
+1. Today's gentle suggestion.
+2. Quick relaxation activities.
+3. Breathing exercises.
+4. Grounding activities.
+5. Mindfulness moments.
+6. Relaxing sounds.
+7. Favorite activities.
+8. Recently explored activities.
+
+Use elegant, calming visual treatments.
+
+Avoid overcrowding the page.
+
+Do not display medical scores, treatment recommendations, or diagnostic labels.
+
+5. GUIDED BREATHING EXERCISES
+
+Implement a functional guided breathing experience.
+
+Recommended route:
+
+"/relax/breathing"
+
+Provide these simple exercises:
+
+A. Gentle Breathing
+
+A comfortable pattern with approximately:
+
+- 4 seconds inhaling.
+- 6 seconds exhaling.
+
+B. Balanced Breathing
+
+A comfortable pattern with approximately:
+
+- 4 seconds inhaling.
+- 4 seconds exhaling.
+
+C. User-Paced Breathing
+
+Allow users to follow a gentle visual breathing guide without a strict countdown.
+
+Requirements:
+
+- Start.
+- Pause.
+- Resume.
+- Stop.
+- Restart.
+- Optional session duration.
+- Clear visual breathing indicators.
+- Gentle motion.
+- Accessible textual instructions.
+
+Important safety requirements:
+
+- Do not require breath holding.
+- Do not force users to inhale deeply.
+- Tell users to breathe comfortably and naturally.
+- Allow users to stop at any moment.
+- Provide grounding as an alternative for people uncomfortable focusing on their breathing.
+- Advise users to stop if they feel dizzy or uncomfortable.
+
+Do not describe these exercises as medical treatment.
+
+Do not create performance scores or pressure-based breathing streaks.
+
+6. GROUNDING ACTIVITIES
+
+Create a dedicated route:
+
+"/relax/grounding"
+
+Implement guided grounding exercises.
+
+Include:
+
+A. 5-4-3-2-1 Grounding
+
+Guide users through:
+
+- 5 things they can see.
+- 4 things they can feel.
+- 3 things they can hear.
+- 2 things they can smell.
+- 1 thing they can taste.
+
+Allow users to move through the steps at their own pace.
+
+B. Present Moment Check-in
+
+A short activity encouraging users to notice:
+
+- Where they are.
+- What they can see.
+- What they can feel physically.
+- What is happening around them.
+
+C. Gentle Body Awareness
+
+Offer a simple, optional body-awareness exercise.
+
+Do not force users to focus on uncomfortable physical sensations.
+
+Requirements:
+
+- Step-by-step instructions.
+- Progress indicator.
+- Previous and next actions.
+- Pause and exit.
+- Optional completion state.
+
+Do not collect users' responses or private personal descriptions.
+
+7. MINDFULNESS AND SHORT RELAXATION
+
+Create:
+
+"/relax/mindfulness"
+
+Include several short experiences:
+
+- One-minute pause.
+- Gentle mindful observation.
+- Gratitude moment.
+- Quiet reflection.
+- Short relaxation session.
+
+Keep instructions simple and accessible.
+
+Offer different durations:
+
+- 1 minute.
+- 3 minutes.
+- 5 minutes.
+
+Let users stop or leave whenever they wish.
+
+Do not force users to complete an activity.
+
+Do not claim that mindfulness treats clinical depression or anxiety.
+
+Ensure all instructions use warm, non-judgmental language.
+
+Where professional mental health guidance is needed, mark content as requiring qualified review before publication.
+
+8. RELAXING SOUNDS
+
+Create:
+
+"/relax/sounds"
+
+Implement a simple soundscape player.
+
+Suggested sound categories:
+
+- Gentle Rain.
+- Ocean Waves.
+- Forest Ambience.
+- Soft Wind.
+- Night Nature.
+- Calm Ambient Tones.
+
+Features:
+
+- Play.
+- Pause.
+- Resume.
+- Stop.
+- Volume adjustment.
+- Optional session timer.
+- Smooth volume fade.
+- Clear active playback state.
+
+Important requirements:
+
+- No autoplay.
+- No sudden loud sounds.
+- Respect device volume.
+- Stop playback when the user explicitly stops the experience.
+- Handle mobile browser audio restrictions.
+- Provide clear feedback if audio cannot play.
+- Do not start multiple sound streams accidentally.
+
+Audio licensing and asset safety
+
+Only use:
+
+- Original audio assets.
+- Public-domain audio.
+- Properly licensed royalty-free assets with documented usage rights.
+
+Do not copy commercial songs or copyrighted music.
+
+Do not use unverified external audio URLs.
+
+Create:
+
+"docs/AUDIO-ASSET-LICENSES.md"
+
+Document the source, license, and attribution requirements for every third-party audio asset.
+
+If no properly licensed audio is available, implement the player infrastructure with clearly labeled unavailable sound assets rather than pretending audio exists.
+
+Never claim that a non-functional sound player is working.
+
+9. PLAY MODULE
+
+Create a dedicated route:
+
+"/play"
+
+The Play experience should feel like a small creative corner inside Kalma.
+
+It should provide:
+
+- Mini games.
+- Puzzles.
+- Digital coloring.
+- Creative prompts.
+- Daily challenges.
+
+Use friendly but sophisticated visual design.
+
+Avoid overly childish graphics.
+
+Avoid competitive social mechanics.
+
+Do not introduce gambling, advertisements, paid random rewards, or addictive game mechanics.
+
+10. MINI GAMES
+
+Implement at least three genuinely playable activities.
+
+A. Gentle Memory Match
+
+A simple matching-card game.
+
+Requirements:
+
+- Easy-to-understand rules.
+- Accessible card controls.
+- Reset button.
+- Different board sizes.
+- No time pressure.
+- No public ranking.
+
+Provide a gentle completion message.
+
+Do not penalize users for taking longer.
+
+B. Pattern Puzzle
+
+A simple visual pattern or sequence puzzle.
+
+Requirements:
+
+- Clear instructions.
+- Multiple difficulty levels.
+- Keyboard accessibility.
+- Reset action.
+- Helpful non-judgmental feedback.
+
+Do not use aggressive timers or competitive scoring.
+
+C. Relaxing Digital Coloring
+
+Build an interactive digital coloring experience.
+
+Requirements:
+
+- Several original simple coloring templates.
+- Color palette.
+- Selectable coloring regions.
+- Reset template.
+- Optional export/download of finished artwork.
+- Undo where practical.
+- Accessible labels for coloring regions and palette controls.
+
+Prefer a well-structured SVG-based approach with accessible controls rather than an inaccessible canvas-only interface.
+
+Do not upload user-created artwork to the server in this phase.
+
+Do not send artwork to external AI image services.
+
+All game activities should work smoothly on mobile phones.
+
+11. OPTIONAL CREATIVE HOBBIES
+
+Add a small collection of creative activities.
+
+Examples:
+
+- Daily drawing inspiration.
+- Short creative writing prompts.
+- Positive reflection prompts.
+- Simple doodle activities.
+- Creative observation challenges.
+
+Keep activities optional and pressure-free.
+
+Do not turn creative hobbies into performance evaluations.
+
+Do not require users to publish their creations.
+
+Allow users to download or keep their work locally when technically appropriate, with clear privacy information.
+
+12. DAILY CHALLENGES
+
+Create a dedicated optional daily challenge experience.
+
+Suggested route:
+
+"/challenges"
+
+Challenges should be small, realistic, and encouraging.
+
+Examples:
+
+- Take a short break.
+- Listen to something calming.
+- Spend a moment outdoors.
+- Notice five beautiful things around you.
+- Create something small.
+- Drink some water.
+- Write one kind thought about yourself.
+- Reach out to someone you trust.
+- Allow yourself to rest.
+
+Requirements:
+
+- One featured daily challenge.
+- A clear explanation.
+- Optional completion.
+- A gentle completion message.
+- Ability to skip.
+- Ability to explore other activities.
+
+Do not create mandatory challenges.
+
+Do not use guilt-based messages.
+
+Do not punish missed days.
+
+Do not use streaks or competitive leaderboards.
+
+Do not equate activity completion with mental health improvement.
+
+The challenge content must be curated, non-clinical, and reviewed before release.
+
+13. DAILY CHALLENGE HISTORY
+
+Allow users to review their own completed challenges.
+
+Keep the information minimal.
+
+Store only:
+
+- User ID.
+- Challenge identifier.
+- Completion timestamp.
+- Local challenge date.
+
+Use a validated IANA timezone when determining the user's local challenge date.
+
+Do not store exact GPS location.
+
+Do not collect personal descriptions of challenge experiences.
+
+Prevent duplicate completion records for the same user and challenge date.
+
+Make completion optional.
+
+The history must be accessible only to the user.
+
+Do not share challenge completion history with Community, Support Circles, moderators, or advertisers.
+
+14. FAVORITE ACTIVITIES
+
+Allow users to save favorite activities.
+
+Support favorites for:
+
+- Breathing exercises.
+- Grounding exercises.
+- Mindfulness.
+- Soundscapes.
+- Mini games.
+- Creative activities.
+
+Features:
+
+- Add favorite.
+- Remove favorite.
+- View favorites.
+- Empty state.
+
+Store favorites privately.
+
+Do not automatically recommend activities using private mood records or journal content.
+
+Optional activity suggestions may use explicitly selected interests only.
+
+15. DATABASE ARCHITECTURE
+
+Use the existing Supabase Auth UUID architecture.
+
+Do not introduce another authentication provider.
+
+Keep the activity catalog primarily as version-controlled application configuration rather than unnecessary dynamic database records.
+
+Create only the user-specific persistence tables that are genuinely needed.
+
+Recommended:
+
+A. user_activity_favorites
+
+Fields:
+
+- id
+- user_id
+- activity_id
+- created_at
+
+Requirements:
+
+- UUID user reference to auth.users.
+- Unique constraint for user and activity.
+- Server-side ownership.
+- Appropriate indexes.
+
+B. daily_challenge_completions
+
+Fields:
+
+- id
+- user_id
+- challenge_id
+- challenge_date
+- completed_at
+
+Requirements:
+
+- UUID user reference to auth.users.
+- Unique constraint preventing duplicate completion for the same user and date.
+- Appropriate indexes.
+- Server-generated completion timestamp.
+- Validated challenge identifiers.
+- Server-side timezone validation.
+
+Do not create a database table for every individual mini game.
+
+Do not store game scores, gameplay recordings, or unnecessary behavioral data.
+
+16. ROW LEVEL SECURITY AND PRIVACY
+
+Enable RLS on all new user-specific tables.
+
+Requirements:
+
+- Users can read only their own favorites.
+- Users can add only their own favorites.
+- Users can remove only their own favorites.
+- Users can read only their own challenge history.
+- Users can complete only eligible daily challenges.
+- Users cannot modify another user's records.
+- Anonymous database access is denied.
+- Never expose Supabase service-role keys.
+- Never trust client-supplied user IDs.
+
+Apply server-side validation and authorization in addition to RLS.
+
+Do not allow:
+
+- Community access to activity history.
+- Support Circle access to activity history.
+- Moderators to browse individual activity histories.
+- Administrators to view personal game activity without a separately justified and authorized purpose.
+
+Do not store mood information, journal content, diagnoses, or medical information in these tables.
+
+17. PRIVACY AND ANALYTICS
+
+Do not introduce third-party behavioral tracking.
+
+Do not send:
+
+- Mood data.
+- Journal data.
+- Private challenge history.
+- Personal activity behavior.
+- Sensitive user information.
+
+to advertising, recommendation, or AI services.
+
+Avoid unnecessary analytics events.
+
+If basic product analytics are retained, restrict them to aggregated, non-sensitive operational metrics with appropriate privacy safeguards.
+
+Do not build user engagement surveillance.
+
+18. NAVIGATION AND APP INTEGRATION
+
+Integrate the new features into the existing navigation.
+
+Required routes:
+
+- "/relax"
+- "/relax/breathing"
+- "/relax/grounding"
+- "/relax/mindfulness"
+- "/relax/sounds"
+- "/play"
+- "/challenges"
+
+The existing mobile bottom navigation has five destinations.
+
+Keep it at five.
+
+Do not add a sixth item.
+
+Make Play and Daily Challenges discoverable from the Relax page, Home page, or More section.
+
+The desktop sidebar may include appropriate secondary links if useful.
+
+Update the Home page with a limited, gentle activity suggestion.
+
+Avoid adding too many cards.
+
+19. USER EXPERIENCE AND VISUAL DESIGN
+
+Follow the existing Warm Lantern design system.
+
+The overall feel should be:
+
+- Warm.
+- Relaxing.
+- Modern.
+- Premium.
+- Accessible.
+- Friendly without being childish.
+
+Use tasteful activity illustrations, soft surfaces, excellent typography, and meaningful whitespace.
+
+Every interaction should have clear visual feedback.
+
+Support:
+
+- Light theme.
+- Dark theme.
+- Loading states.
+- Empty states.
+- Error states.
+- Success feedback.
+- Reduced motion.
+- Keyboard interaction.
+- Screen reader labels.
+
+Mobile optimization:
+
+- 360px.
+- 390px.
+- 430px.
+
+Also test tablet and desktop layouts.
+
+Avoid:
+
+- Oversized cards.
+- Excessive gradients.
+- Unnecessary animations.
+- Cluttered layouts.
+- Excessively bright colors.
+- Forced full-screen timers.
+- Autoplay media.
+
+All activities must be usable on mid-range Android devices.
+
+20. ACCESSIBILITY AND EMOTIONAL SAFETY
+
+Apply WCAG 2.2 AA principles.
+
+Requirements:
+
+- Keyboard accessibility.
+- Accessible timer controls.
+- Clear text alternatives to visual breathing animations.
+- Reduced-motion support.
+- Sufficient color contrast.
+- Accessible game controls.
+- Proper focus management.
+- Screen-reader-friendly instructions.
+
+Do not assume users are comfortable with every exercise.
+
+Provide alternatives.
+
+Never force breath-holding exercises.
+
+Never use alarming messages when an activity is stopped or abandoned.
+
+Do not describe completing a game or exercise as a clinical achievement.
+
+Do not imply that a user has failed when they stop an activity.
+
+Provide easy access to the existing Support Center.
+
+21. CONTENT QUALITY
+
+Use original, concise, supportive content.
+
+Avoid generic repetitive motivational quotes.
+
+Avoid toxic positivity.
+
+Avoid messages suggesting that anxiety or depression can be resolved simply by thinking positively.
+
+Use realistic and non-judgmental language.
+
+Examples:
+
+- "Take your time."
+- "There's no need to finish everything today."
+- "You can pause whenever you need."
+- "A small moment of rest is enough."
+- "Choose what feels comfortable right now."
+
+Prepare clear content structures so future professional review and localization are straightforward.
+
+22. PERFORMANCE AND TECHNICAL QUALITY
+
+Optimize for mobile performance.
+
+Requirements:
+
+- Keep the activity catalog lightweight.
+- Lazy-load non-essential interactive experiences.
+- Avoid heavy animation libraries.
+- Clean up timers and event listeners.
+- Stop audio when components unmount.
+- Prevent multiple simultaneous audio contexts.
+- Avoid memory leaks.
+- Prevent repeated game-state updates.
+- Use appropriate server and client component boundaries.
+- Keep sensitive user records out of client-side persistent storage.
+
+Use the existing code architecture.
+
+Do not install unnecessary dependencies.
+
+23. AUTOMATED TESTING
+
+Create meaningful automated tests.
+
+At minimum, test:
+
+Relaxation
+
+1. Breathing session starts.
+2. Breathing session pauses.
+3. Breathing session resumes.
+4. Breathing session stops.
+5. Timer cleanup.
+6. Repeated starts do not create duplicate timers.
+7. Grounding steps work correctly.
+8. Grounding can be exited safely.
+9. Mindfulness sessions work.
+10. Reduced-motion behavior.
+11. Audio playback error handling.
+12. Audio stops when expected.
+
+Mini Games
+
+13. Memory-match logic.
+14. Matching card completion.
+15. Reset game state.
+16. Invalid game actions.
+17. Pattern puzzle validation.
+18. Difficulty changes.
+19. Coloring template selection.
+20. Color selection and region interaction.
+21. Undo and reset behavior.
+22. Download/export behavior where supported.
+
+Daily Challenges
+
+23. Current challenge selection.
+24. Local date calculation.
+25. Invalid timezone rejection.
+26. Duplicate completion prevention.
+27. Completion persistence.
+28. Completion history isolation.
+29. Skipping without penalty.
+30. Missing challenge handling.
+
+Favorites and Security
+
+31. Add favorite.
+32. Remove favorite.
+33. Duplicate favorite prevention.
+34. Unauthenticated access.
+35. Unverified account access.
+36. Suspended account access.
+37. Cross-user record isolation.
+38. RLS direct-access tests.
+39. User ID spoofing rejection.
+40. Database failure handling.
+
+Use dedicated development or test infrastructure.
+
+Do not use production user data.
+
+Do not fabricate successful results.
+
+24. REGRESSION TESTING
+
+Verify that all previous modules remain operational:
+
+- Registration and sign-in.
+- Email verification.
+- Pseudonymous profiles.
+- Mood Check-in.
+- Mood History.
+- Encrypted Private Journal.
+- Journal autosave.
+- Public Community.
+- Community posts and comments.
+- User blocking.
+- Reporting.
+- Moderation.
+- Support Circles.
+- Invitations.
+- Membership approvals.
+- Private circle discussions.
+- Circle moderation.
+- Urgent Support Center.
+- Light and Dark themes.
+- Mobile and desktop navigation.
+
+Recheck the Phase 7 unlisted-circle access correction.
+
+Do not weaken existing privacy and security protections.
+
+25. SQL MIGRATIONS
+
+Create:
+
+"docs/supabase-phase8-activities.sql"
+
+Requirements:
+
+- Additive SQL migration.
+- Correct UUID references to auth.users.
+- Favorites table.
+- Daily challenge completion table.
+- Required constraints and indexes.
+- RLS policies.
+- Least-privilege grants.
+- No unnecessary permissions.
+- No destructive operations.
+
+Do not modify mood or journal tables.
+
+Do not modify existing authentication tables.
+
+Do not execute migrations against production.
+
+Apply and test using a dedicated development or staging database when available.
+
+If no database connection is available, generate and review the migration, but clearly mark live execution as pending.
+
+26. QUALITY CONTROL
+
+Run:
+
+- "npm ci"
+- "npm run typecheck"
+- "npm run lint"
+- "npm run test"
+- "NODE_ENV=production npm run build"
+- "NODE_ENV=production npx opennextjs-cloudflare build"
+
+Verify the actual routes.
+
+Check timer cleanup, audio playback, game interactions, and responsive behavior.
+
+Check that no activity data leaks to other users.
+
+Review all SQL migrations and RLS policies.
+
+Do not claim tests passed unless actually executed.
+
+27. DOCUMENTATION
+
+Create:
+
+"docs/PHASE-8-IMPLEMENTATION-REPORT.md"
+
+Include:
+
+1. Phase 7 access correction results.
+2. Completed Relax features.
+3. Breathing exercise implementation.
+4. Grounding activities.
+5. Mindfulness activities.
+6. Soundscape player.
+7. Audio licensing documentation.
+8. Play module.
+9. Mini games.
+10. Creative hobbies.
+11. Daily challenges.
+12. Favorites.
+13. Database schemas.
+14. SQL migrations.
+15. RLS policies.
+16. Privacy safeguards.
+17. Accessibility.
+18. Performance improvements.
+19. Automated test results.
+20. Regression test results.
+21. Dependencies added.
+22. Files created and modified.
+23. Deployment instructions.
+24. Migration execution status.
+25. Remaining limitations.
+26. Recommended next development phase.
+
+Preserve all previous phase documentation.
+
+28. STRICT SCOPE CONTROL
+
+DO NOT implement:
+
+- AI therapist.
+- AI mental health diagnosis.
+- AI-generated medical recommendations.
+- Mood-based activity recommendations.
+- Private journal analysis.
+- Community activity feeds inside Play.
+- Multiplayer games.
+- Chat features.
+- Public game rankings.
+- Leaderboards.
+- Gambling.
+- Advertising.
+- Paid randomized rewards.
+- Mandatory daily challenges.
+- Engagement streaks.
+- Push notification campaigns.
+- Third-party behavioral tracking.
+- Unlicensed copyrighted music.
+- Automatic emotional-risk detection.
+
+These features are outside the scope of Phase 8.
+
+Do not rewrite the application.
+
+Do not replace Supabase Auth.
+
+Do not introduce unrelated dependencies.
+
+Do not modify previous modules unnecessarily.
+
+FINAL EXPECTATION
+
+At the end of Phase 8, a real authenticated Kalma user must be able to:
+
+1. Open Relax.
+2. Follow guided breathing exercises.
+3. Explore grounding activities.
+4. Participate in short mindfulness sessions.
+5. Listen to available properly licensed relaxing sounds.
+6. Open Play.
+7. Enjoy functional mini games.
+8. Explore digital coloring and creative activities.
+9. View optional daily challenges.
+10. Mark challenges as completed.
+11. Review their personal completion history.
+12. Save favorite activities.
+13. Enjoy all activities on Android, mobile, tablet, and desktop.
+
+All user-specific activity records must be private and secured using Supabase RLS and server-side authorization.
+
+No activity should require the user to share their mood, diagnosis, or private journal entries.
+
+The final product should feel like a premium, calming, enjoyable digital experience that users can return to without pressure or obligation.
+
+Keep the existing Warm Lantern design language consistent.
+
+Generate actual SQL migrations, meaningful tests, and complete documentation.
+
+Complete the implementation carefully and report limitations honestly.
+
+THIS IS PHASE 8 ONLY.
+
+Stop after completing the implementation and documentation.
+
+Wait for my review and approval before proceeding to Phase 9.

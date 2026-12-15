@@ -119,8 +119,20 @@ export default async function HomePage() {
               A gentle pause
             </CardTitle>
             <CardDescription className="mt-1.5 text-apricot-ink/90">
-              Take one slow breath, drop your shoulders, or get a glass of water. Tiny pauses count.
+              Try slow breathing, calming sounds, quiet play, or one small optional daily challenge whenever you want a breather.
             </CardDescription>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href="/relax" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                Relax tools
+                <ArrowRight aria-hidden="true" />
+              </Link>
+              <Link href="/play" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                Play
+              </Link>
+              <Link href="/challenges" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                Daily challenge
+              </Link>
+            </div>
           </Card>
         </div>
       </div>
