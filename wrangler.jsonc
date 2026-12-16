@@ -19,7 +19,7 @@
   "vars": {
     "BETTER_AUTH_URL": "https://mental-health-application.kcom.workers.dev",
     "NEXT_PUBLIC_SITE_URL": "https://mental-health-application.kcom.workers.dev",
-    "AUTH_SIGNUP_ENABLED": "true",
+    "AUTH_SIGNUP_ENABLED": "false",
     "EMAIL_FROM": "Kalma <onboarding@resend.dev>"
   },
   "observability": { "enabled": true }
