@@ -99,7 +99,7 @@ export function PatternPuzzleGame() {
               aria-pressed={difficulty === opt.value}
               onClick={() => handleDifficultyChange(opt.value)}
               className={cn(
-                "inline-flex min-h-9 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
+                "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
                 difficulty === opt.value
                   ? "border-sky/45 bg-sky-soft text-sky-ink"
                   : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",
@@ -120,28 +120,31 @@ export function PatternPuzzleGame() {
 
       <div
         className="mx-auto mt-4 grid max-w-[300px] grid-cols-3 gap-2.5 rounded-card bg-sunken p-3.5"
-        role="img"
-        aria-label={`3 by 3 pattern grid for ${puzzle.title} with bottom-right tile missing`}
+        role="group"
+        aria-label={`3 by 3 pattern grid for ${puzzle.title}`}
       >
-        {puzzle.grid.map((tile, idx) => (
-          <div
-            key={`${puzzle.id}-slot-${idx}`}
-            className={cn(
-              "flex aspect-square items-center justify-center rounded-control border",
-              tile === null
-                ? "border-dashed border-sky bg-sky-soft/40 text-sm font-semibold text-sky-ink"
-                : "border-line bg-surface",
-            )}
-          >
-            {tile ? (
-              <PatternTileGraphic tile={tile} />
-            ) : feedback?.isCorrect ? (
-              <PatternTileGraphic tile={puzzle.options[puzzle.correctIndex]} />
-            ) : (
-              "?"
-            )}
-          </div>
-        ))}
+        {puzzle.grid.map((tile, idx) => {
+          const row = Math.floor(idx / 3) + 1;
+          const col = (idx % 3) + 1;
+          const resolvedTile = tile ?? (feedback?.isCorrect ? puzzle.options[puzzle.correctIndex] : null);
+          const slotLabel = resolvedTile
+            ? `Row ${row} column ${col}: ${resolvedTile.label}`
+            : `Row ${row} column ${col}: missing tile`;
+          return (
+            <div
+              key={`${puzzle.id}-slot-${idx}`}
+              aria-label={slotLabel}
+              className={cn(
+                "flex aspect-square items-center justify-center rounded-control border",
+                tile === null
+                  ? "border-dashed border-sky bg-sky-soft/40 text-sm font-semibold text-sky-ink"
+                  : "border-line bg-surface",
+              )}
+            >
+              {resolvedTile ? <PatternTileGraphic tile={resolvedTile} /> : <span aria-hidden="true">?</span>}
+            </div>
+          );
+        })}
       </div>
 
       <div className="mt-5">

@@ -323,7 +323,7 @@ export default function MoodPage() {
                         <div className="mt-2 flex flex-wrap gap-4 text-sm">
                           <button
                             type="button"
-                            className="min-h-9 text-ink-soft underline underline-offset-4 hover:text-ink"
+                            className="inline-flex min-h-11 items-center text-ink-soft underline underline-offset-4 hover:text-ink"
                             onClick={() => {
                               setConfirmDeleteId("");
                               setEditingId(e.id);
@@ -334,7 +334,7 @@ export default function MoodPage() {
                           </button>
                           <button
                             type="button"
-                            className="min-h-9 text-ink-soft underline underline-offset-4 hover:text-ink"
+                            className="inline-flex min-h-11 items-center text-ink-soft underline underline-offset-4 hover:text-ink"
                             onClick={() => {
                               setEditingId("");
                               setConfirmDeleteId(e.id);

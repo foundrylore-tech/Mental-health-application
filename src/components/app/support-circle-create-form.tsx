@@ -253,7 +253,7 @@ export function SupportCircleCreateForm({ viewerHandle }: { viewerHandle: string
                     aria-pressed={themeTone === tone}
                     onClick={() => setThemeTone(tone)}
                     className={cn(
-                      "inline-flex min-h-9 items-center rounded-control border px-3 text-xs font-medium transition-colors",
+                      "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium transition-colors",
                       themeTone === tone
                         ? "border-lavender/50 bg-lavender-soft text-lavender-ink"
                         : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",

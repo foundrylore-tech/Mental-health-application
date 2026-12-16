@@ -1,11 +1,19 @@
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+
+const subscribeNoop = () => () => {};
 
 export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-password" | "reset-password" }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
+  const deletedNotice = useSyncExternalStore(
+    subscribeNoop,
+    () => mode === "sign-in" && new URLSearchParams(window.location.search).get("deleted") === "1",
+    () => false,
+  );
+  const notice = deletedNotice ? "Your Kalma account and private records have been permanently deleted." : "";
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -100,6 +108,12 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
           ? "Your email stays private and is never shown on your public profile."
           : "Your email is private to your account."}
       </p>
+
+      {notice ? (
+        <p role="status" className="mt-4 rounded-control border border-primary/30 bg-primary-soft px-3.5 py-2.5 text-sm text-primary-ink">
+          {notice}
+        </p>
+      ) : null}
 
       <form className="mt-6 space-y-4" onSubmit={submit}>
         {mode !== "reset-password" && (

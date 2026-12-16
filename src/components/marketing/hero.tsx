@@ -26,13 +26,12 @@ export function Hero() {
               Get started
               <ArrowRight aria-hidden="true" />
             </Link>
-            <Link href="/preview/home" className={cn(buttonVariants({ variant: "secondary", size: "lg" }), "sm:min-w-44")}>
-              Explore the preview
+            <Link href="/about" className={cn(buttonVariants({ variant: "secondary", size: "lg" }), "sm:min-w-44")}>
+              How Kalma works
             </Link>
           </div>
           <p className="mt-5 max-w-md text-sm text-ink-faint">
-            Kalma is in early development. Accounts aren&apos;t open yet, but you can look around the preview. It isn&apos;t
-            therapy or a medical service.
+            Kalma is a peer support and personal wellness space. It is not therapy or a medical service.
           </p>
         </div>
         <LanternArt />

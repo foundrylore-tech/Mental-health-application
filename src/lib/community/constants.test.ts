@@ -8,6 +8,7 @@ import {
   MODERATION_ACTION_TYPES,
   POST_MAX_LENGTH,
   REPORT_REASONS,
+  getModerationActionLabel,
   isValidUuid,
   normalizePlainText,
   validateCommentInput,
@@ -21,6 +22,7 @@ describe("Phase 6 Community constants & validation", () => {
     expect(COMMUNITY_REACTIONS).toHaveLength(4);
     expect(REPORT_REASONS).toHaveLength(8);
     expect(MODERATION_ACTION_TYPES).toHaveLength(8);
+    expect(getModerationActionLabel("archive_circle")).toBe("Archive circle");
     expect(REPORT_REASONS.filter((r) => r.urgentNotice).map((r) => r.value)).toEqual([
       "threatening",
       "harmful-advice",

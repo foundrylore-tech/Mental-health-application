@@ -94,7 +94,7 @@ export function MemoryMatchGame() {
                 aria-pressed={boardSize === opt.value}
                 onClick={() => startFresh(opt.value)}
                 className={cn(
-                  "inline-flex min-h-9 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
+                  "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
                   boardSize === opt.value
                     ? "border-apricot/45 bg-apricot-soft text-apricot-ink"
                     : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",

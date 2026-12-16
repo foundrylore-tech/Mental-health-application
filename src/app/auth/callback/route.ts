@@ -1,17 +1,25 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { safeRedirectPath } from "@/lib/supabase/origin";
+import { getRequestOrigin, safeRedirectPath } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
+
+function noStoreRedirect(url: string | URL): NextResponse {
+  const res = NextResponse.redirect(url);
+  res.headers.set("Cache-Control", "private, no-store, max-age=0");
+  res.headers.set("Pragma", "no-cache");
+  return res;
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const requestOrigin = getRequestOrigin(request);
   const code = url.searchParams.get("code");
   const tokenHash = url.searchParams.get("token_hash");
   const type = url.searchParams.get("type") as EmailOtpType | null;
   const requestedNext = safeRedirectPath(url.searchParams.get("next"), "/onboarding");
 
   if (!hasSupabaseConfig()) {
-    return NextResponse.redirect(new URL("/sign-in?error=auth-unavailable", url.origin));
+    return noStoreRedirect(new URL("/sign-in?error=auth-unavailable", requestOrigin));
   }
 
   try {
@@ -27,11 +35,11 @@ export async function GET(request: Request) {
     }
 
     if (!authUserId) {
-      return NextResponse.redirect(`${origin}/sign-in?error=auth-callback`);
+      return noStoreRedirect(`${origin}/sign-in?error=auth-callback`);
     }
 
     if (type === "recovery" || requestedNext === "/reset-password") {
-      return applyCookies(NextResponse.redirect(`${origin}/reset-password`));
+      return applyCookies(noStoreRedirect(`${origin}/reset-password`));
     }
 
     await supabase
@@ -48,8 +56,8 @@ export async function GET(request: Request) {
       .maybeSingle();
 
     const destination = profile?.onboarding_completed ? "/home" : requestedNext;
-    return applyCookies(NextResponse.redirect(`${origin}${destination}`));
+    return applyCookies(noStoreRedirect(`${origin}${destination}`));
   } catch {
-    return NextResponse.redirect(new URL("/sign-in?error=auth-callback", request.url));
+    return noStoreRedirect(new URL("/sign-in?error=auth-callback", requestOrigin));
   }
 }

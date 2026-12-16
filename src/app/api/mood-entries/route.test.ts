@@ -217,26 +217,32 @@ describe("Phase 4 (Supabase RLS) — /api/mood-entries", () => {
 
   it("isolates mood history, updates, and deletions strictly to owning user and preserves createdAt", async () => {
     const oldTime = new Date(Date.now() - 2 * 86400000).toISOString();
+    const u1EntryId = "11111111-1111-4111-8111-111111111111";
+    const u2EntryId = "22222222-2222-4222-8222-222222222222";
     state.entries.push(
-      { id: "m-u1", user_id: "u1", mood: "low", created_at: oldTime, updated_at: oldTime },
-      { id: "m-u2", user_id: "u2", mood: "great", created_at: oldTime, updated_at: oldTime },
+      { id: u1EntryId, user_id: "u1", mood: "low", created_at: oldTime, updated_at: oldTime },
+      { id: u2EntryId, user_id: "u2", mood: "great", created_at: oldTime, updated_at: oldTime },
     );
 
     setUser("u1");
-    const listData = (await (await GET(new Request("http://localhost:3000/api/mood-entries?days=7"))).json()) as { entries: ClientMood[] };
-    expect(listData.entries.map((e) => e.id)).toEqual(["m-u1"]);
+    const listRes = await GET(new Request("http://localhost:3000/api/mood-entries?days=7"));
+    expect(listRes.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+    const listData = (await listRes.json()) as { entries: ClientMood[] };
+    expect(listData.entries.map((e) => e.id)).toEqual([u1EntryId]);
 
-    expect((await PATCH(new Request("http://localhost:3000/api/mood-entries", { method: "PATCH", body: JSON.stringify({ id: "m-u2", mood: "okay" }) }))).status).toBe(404);
+    expect((await PATCH(new Request("http://localhost:3000/api/mood-entries", { method: "PATCH", body: JSON.stringify({ id: "bad-id", mood: "okay" }) }))).status).toBe(400);
+    expect((await PATCH(new Request("http://localhost:3000/api/mood-entries", { method: "PATCH", body: JSON.stringify({ id: u2EntryId, mood: "okay" }) }))).status).toBe(404);
 
-    const patchOwn = await PATCH(new Request("http://localhost:3000/api/mood-entries", { method: "PATCH", body: JSON.stringify({ id: "m-u1", mood: "good" }) }));
+    const patchOwn = await PATCH(new Request("http://localhost:3000/api/mood-entries", { method: "PATCH", body: JSON.stringify({ id: u1EntryId, mood: "good" }) }));
     expect(patchOwn.status).toBe(200);
     const patched = (await patchOwn.json()) as { entry: ClientMood };
     expect(patched.entry.mood).toBe("good");
     expect(patched.entry.createdAt).toBe(oldTime);
 
-    expect((await DELETE(new Request("http://localhost:3000/api/mood-entries?id=m-u2", { method: "DELETE" }))).status).toBe(404);
-    expect((await DELETE(new Request("http://localhost:3000/api/mood-entries?id=m-u1", { method: "DELETE" }))).status).toBe(200);
-    expect((await DELETE(new Request("http://localhost:3000/api/mood-entries?id=m-u1", { method: "DELETE" }))).status).toBe(404);
+    expect((await DELETE(new Request("http://localhost:3000/api/mood-entries?id=not-uuid", { method: "DELETE" }))).status).toBe(400);
+    expect((await DELETE(new Request(`http://localhost:3000/api/mood-entries?id=${u2EntryId}`, { method: "DELETE" }))).status).toBe(404);
+    expect((await DELETE(new Request(`http://localhost:3000/api/mood-entries?id=${u1EntryId}`, { method: "DELETE" }))).status).toBe(200);
+    expect((await DELETE(new Request(`http://localhost:3000/api/mood-entries?id=${u1EntryId}`, { method: "DELETE" }))).status).toBe(404);
   });
 
   it("validates days filter, pagination, rate limits, and DB errors safely", async () => {

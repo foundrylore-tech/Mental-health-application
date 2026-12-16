@@ -355,7 +355,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
                     type="button"
                     onClick={() => void handleMarkNotificationsRead(item.id)}
                     aria-label="Dismiss update"
-                    className="inline-flex size-9 items-center justify-center rounded-full text-ink-faint hover:bg-surface/70 hover:text-ink"
+                    className="inline-flex size-11 items-center justify-center rounded-full text-ink-faint hover:bg-surface/70 hover:text-ink"
                   >
                     <X className="size-4" aria-hidden="true" />
                   </button>
@@ -469,7 +469,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
                   aria-pressed={selectedJoinPolicy === item.value}
                   onClick={() => setSelectedJoinPolicy(item.value)}
                   className={cn(
-                    "inline-flex min-h-9 items-center rounded-control px-3 text-xs font-medium transition-colors",
+                    "inline-flex min-h-11 items-center rounded-control px-3 text-xs font-medium transition-colors",
                     selectedJoinPolicy === item.value
                       ? "bg-sunken text-ink"
                       : "text-ink-soft hover:bg-sunken hover:text-ink",

@@ -278,7 +278,7 @@ export function SoundscapePlayer({ initialSound }: { initialSound?: string }) {
                     aria-pressed={timerMinutes === opt.minutes}
                     onClick={() => handleTimerSelect(opt.minutes)}
                     className={cn(
-                      "inline-flex min-h-9 items-center rounded-control border px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+                      "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
                       timerMinutes === opt.minutes
                         ? "border-sky/45 bg-sky-soft text-sky-ink"
                         : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",

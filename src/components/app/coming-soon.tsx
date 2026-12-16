@@ -40,9 +40,9 @@ export function ComingSoon({
         title={emptyTitle}
         description={emptyDescription}
         action={
-          <Link href="/preview/home" className={cn(buttonVariants({ variant: "secondary" }))}>
+          <Link href="/home" className={cn(buttonVariants({ variant: "secondary" }))}>
             <ArrowLeft aria-hidden="true" />
-            Back to home preview
+            Back to home
           </Link>
         }
       />

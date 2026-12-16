@@ -22,8 +22,8 @@ export function AuthPlaceholder({ mode }: { mode: "sign-in" | "get-started" }) {
         }
         action={
           <>
-            <Link href="/preview/home" className={cn(buttonVariants())}>
-              Explore the preview
+            <Link href="/" className={cn(buttonVariants())}>
+              Back to Kalma
             </Link>
             <Link href="/support" className={cn(buttonVariants({ variant: "secondary" }))}>
               Support Center

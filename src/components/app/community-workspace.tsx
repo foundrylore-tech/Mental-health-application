@@ -500,7 +500,7 @@ export function CommunityWorkspace({
                 aria-pressed={selectedType === "all"}
                 onClick={() => handleSelectType("all")}
                 className={cn(
-                  "inline-flex min-h-9 items-center rounded-control px-3 text-xs font-medium transition-colors",
+                  "inline-flex min-h-11 items-center rounded-control px-3 text-xs font-medium transition-colors",
                   selectedType === "all" ? "bg-sunken text-ink" : "text-ink-soft hover:bg-sunken hover:text-ink",
                 )}
               >
@@ -515,7 +515,7 @@ export function CommunityWorkspace({
                     aria-pressed={active}
                     onClick={() => handleSelectType(type.value)}
                     className={cn(
-                      "inline-flex min-h-9 items-center rounded-control px-3 text-xs font-medium transition-colors",
+                      "inline-flex min-h-11 items-center rounded-control px-3 text-xs font-medium transition-colors",
                       active ? "bg-sunken text-ink" : "text-ink-soft hover:bg-sunken hover:text-ink",
                     )}
                   >

@@ -578,7 +578,7 @@ export function SupportCircleWorkspace({
                           aria-pressed={active}
                           onClick={() => setNewPostType(pt.value)}
                           className={cn(
-                            "inline-flex min-h-9 items-center rounded-control border px-3 text-xs font-medium transition-colors",
+                            "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium transition-colors",
                             active
                               ? "border-lavender/40 bg-lavender-soft text-lavender-ink"
                               : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",
@@ -646,7 +646,7 @@ export function SupportCircleWorkspace({
                 aria-pressed={selectedPostType === "all"}
                 onClick={() => setSelectedPostType("all")}
                 className={cn(
-                  "inline-flex min-h-9 items-center rounded-control border px-3 text-xs font-medium transition-colors",
+                  "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium transition-colors",
                   selectedPostType === "all"
                     ? "border-lavender/40 bg-lavender-soft text-lavender-ink"
                     : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",
@@ -661,7 +661,7 @@ export function SupportCircleWorkspace({
                   aria-pressed={selectedPostType === pt.value}
                   onClick={() => setSelectedPostType(pt.value)}
                   className={cn(
-                    "inline-flex min-h-9 items-center rounded-control border px-3 text-xs font-medium transition-colors",
+                    "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium transition-colors",
                     selectedPostType === pt.value
                       ? "border-lavender/40 bg-lavender-soft text-lavender-ink"
                       : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",

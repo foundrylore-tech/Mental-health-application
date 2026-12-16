@@ -76,7 +76,7 @@ export function DigitalColoring() {
               aria-pressed={tpl.id === template.id}
               onClick={() => setState(createColoringState(tpl.id))}
               className={cn(
-                "inline-flex min-h-9 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
+                "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
                 tpl.id === template.id
                   ? "border-apricot/45 bg-apricot-soft text-apricot-ink"
                   : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",
@@ -144,7 +144,7 @@ export function DigitalColoring() {
                 aria-label={`${region.label} — tap to fill with ${activeSwatch.label}`}
                 onClick={() => handleRegionFill(region.id)}
                 onKeyDown={(e) => handleRegionKeyDown(e, region.id)}
-                className="cursor-pointer transition-opacity hover:opacity-90 focus:outline-2 focus:outline-primary"
+                className="cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:stroke-[#23544e] focus-visible:stroke-[3.5]"
               />
             );
           })}

@@ -1,31 +1,50 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { allowRateLimit, requestAddress } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
+function jsonNoStore(body: unknown, init?: ResponseInit) {
+  const res = NextResponse.json(body, init);
+  res.headers.set("Cache-Control", "private, no-store, max-age=0");
+  res.headers.set("Pragma", "no-cache");
+  return res;
+}
+
+function withNoStore<T extends NextResponse>(res: T): T {
+  res.headers.set("Cache-Control", "private, no-store, max-age=0");
+  res.headers.set("Pragma", "no-cache");
+  return res;
+}
+
 export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ message: "Invalid request origin." }, { status: 403 });
+    return jsonNoStore({ message: "Invalid request origin." }, { status: 403 });
   }
   if (!hasSupabaseConfig()) {
-    return NextResponse.json({ message: "Authentication is not configured." }, { status: 503 });
+    return jsonNoStore({ message: "Authentication is not configured." }, { status: 503 });
   }
   if (!(await allowRateLimit(`auth-signin:${requestAddress(request)}`, 10, 300))) {
-    return NextResponse.json({ message: "Too many sign-in attempts. Please wait a few minutes." }, { status: 429 });
+    return jsonNoStore({ message: "Too many sign-in attempts. Please wait a few minutes." }, { status: 429 });
   }
 
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ message: "Invalid sign-in request." }, { status: 400 });
+    return jsonNoStore({ message: "Invalid sign-in request." }, { status: 400 });
   }
 
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
 
-  if (!email || !password) {
-    return NextResponse.json({ message: "Enter your email address and password." }, { status: 400 });
+  if (!email || !password || email.length > 254 || password.length > 512) {
+    return jsonNoStore({ message: "Enter your email address and password." }, { status: 400 });
+  }
+
+  const emailDigest = createHash("sha256").update(email).digest("hex").slice(0, 32);
+  if (!(await allowRateLimit(`auth-signin-acct:${emailDigest}`, 10, 900))) {
+    return jsonNoStore({ message: "Too many sign-in attempts. Please wait a few minutes." }, { status: 429 });
   }
 
   try {
@@ -34,12 +53,16 @@ export async function POST(request: Request) {
 
     if (error || !data.user) {
       if (error?.message.toLowerCase().includes("email not confirmed")) {
-        return applyCookies(
-          NextResponse.json({ message: "Please verify your email address before signing in." }, { status: 403 }),
+        return withNoStore(
+          applyCookies(
+            jsonNoStore({ message: "Please verify your email address before signing in." }, { status: 403 }),
+          ),
         );
       }
-      return applyCookies(
-        NextResponse.json({ message: "Invalid email or password." }, { status: 401 }),
+      return withNoStore(
+        applyCookies(
+          jsonNoStore({ message: "Invalid email or password." }, { status: 401 }),
+        ),
       );
     }
 
@@ -59,8 +82,10 @@ export async function POST(request: Request) {
         );
     } else if (existingAccess.account_status !== "active") {
       await supabase.auth.signOut();
-      return applyCookies(
-        NextResponse.json({ message: "This account is currently unavailable." }, { status: 403 }),
+      return withNoStore(
+        applyCookies(
+          jsonNoStore({ message: "This account is currently unavailable." }, { status: 403 }),
+        ),
       );
     }
 
@@ -70,13 +95,15 @@ export async function POST(request: Request) {
       .eq("user_id", data.user.id)
       .maybeSingle();
 
-    return applyCookies(
-      NextResponse.json({
-        ok: true,
-        redirectTo: profile?.onboarding_completed ? "/home" : "/onboarding",
-      }),
+    return withNoStore(
+      applyCookies(
+        jsonNoStore({
+          ok: true,
+          redirectTo: profile?.onboarding_completed ? "/home" : "/onboarding",
+        }),
+      ),
     );
   } catch {
-    return NextResponse.json({ message: "Authentication service is temporarily unavailable." }, { status: 503 });
+    return jsonNoStore({ message: "Authentication service is temporarily unavailable." }, { status: 503 });
   }
 }

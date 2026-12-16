@@ -606,7 +606,7 @@ export function CommunityPostCard({
                                   setEditingCommentId(comment.id);
                                   setEditingCommentText(comment.content);
                                 }}
-                                className="inline-flex size-9 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-ink"
+                                className="inline-flex size-11 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-ink"
                               >
                                 <Pencil className="size-3.5" aria-hidden="true" />
                               </button>
@@ -615,7 +615,7 @@ export function CommunityPostCard({
                                 aria-label="Delete reply"
                                 disabled={deletingCommentId === comment.id}
                                 onClick={() => handleDeleteComment(comment.id)}
-                                className="inline-flex size-9 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-error"
+                                className="inline-flex size-11 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-error"
                               >
                                 <Trash2 className="size-3.5" aria-hidden="true" />
                               </button>
@@ -626,7 +626,7 @@ export function CommunityPostCard({
                                 <button
                                   type="button"
                                   aria-label={`Options for reply by ${comment.authorHandle}`}
-                                  className="inline-flex size-9 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-ink"
+                                  className="inline-flex size-11 items-center justify-center rounded-control text-ink-faint hover:bg-sunken hover:text-ink"
                                 >
                                   <MoreHorizontal className="size-4" aria-hidden="true" />
                                 </button>

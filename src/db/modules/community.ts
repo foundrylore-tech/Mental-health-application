@@ -134,7 +134,7 @@ export const moderationActions = pgTable(
   "moderation_actions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    moderatorId: uuid("moderator_id").notNull(),
+    moderatorId: uuid("moderator_id"),
     actionType: text("action_type").notNull(),
     targetType: text("target_type").notNull(),
     targetId: uuid("target_id").notNull(),
@@ -155,7 +155,7 @@ export const accountWarnings = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: uuid("user_id").notNull(),
-    issuedBy: uuid("issued_by").notNull(),
+    issuedBy: uuid("issued_by"),
     moderationActionId: uuid("moderation_action_id").references(() => moderationActions.id, {
       onDelete: "set null",
     }),
@@ -170,7 +170,7 @@ export const accountWarnings = pgTable(
     index("account_warnings_user_created_idx").on(t.userId, t.createdAt),
     check(
       "account_warnings_target_type_check",
-      sql`${t.targetType} IN ('post', 'comment', 'user', 'circle_post', 'circle_comment', 'circle_member')`,
+      sql`${t.targetType} IN ('post', 'comment', 'user', 'circle', 'circle_post', 'circle_comment', 'circle_member')`,
     ),
   ],
 );

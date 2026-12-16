@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { moodValues, type MoodValue } from "@/db/modules/mood-entries";
+import { isValidUuid } from "@/lib/community/constants";
 import { allowRateLimit } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
@@ -11,6 +12,13 @@ type MoodRow = {
   created_at: string;
   updated_at: string;
 };
+
+function jsonPrivate(body: unknown, init?: ResponseInit) {
+  const res = NextResponse.json(body, init);
+  res.headers.set("Cache-Control", "private, no-store, max-age=0");
+  res.headers.set("Pragma", "no-cache");
+  return res;
+}
 
 function toClientEntry(row: MoodRow) {
   return {
@@ -24,18 +32,25 @@ function toClientEntry(row: MoodRow) {
 
 async function owner(request: Request) {
   if (!hasSupabaseConfig()) {
-    return { ok: false as const, error: NextResponse.json({ error: "Database is not configured." }, { status: 503 }) };
+    return { ok: false as const, error: jsonPrivate({ error: "Database is not configured." }, { status: 503 }) };
   }
 
   const { supabase, applyCookies } = await createSupabaseRouteClient(request);
+  const wrapCookies = <T extends NextResponse>(res: T): T => {
+    const withCookies = applyCookies(res);
+    withCookies.headers.set("Cache-Control", "private, no-store, max-age=0");
+    withCookies.headers.set("Pragma", "no-cache");
+    return withCookies;
+  };
+
   const { data: userData, error: authError } = await supabase.auth.getUser();
   const user = userData?.user;
 
   if (authError || !user) {
-    return { ok: false as const, error: applyCookies(NextResponse.json({ error: "Authentication required." }, { status: 401 })) };
+    return { ok: false as const, error: wrapCookies(jsonPrivate({ error: "Authentication required." }, { status: 401 })) };
   }
   if (!user.email_confirmed_at) {
-    return { ok: false as const, error: applyCookies(NextResponse.json({ error: "Verified email required." }, { status: 403 })) };
+    return { ok: false as const, error: wrapCookies(jsonPrivate({ error: "Verified email required." }, { status: 403 })) };
   }
 
   const [{ data: access }, { data: profile }] = await Promise.all([
@@ -44,24 +59,28 @@ async function owner(request: Request) {
   ]);
 
   if (!access || access.account_status !== "active") {
-    return { ok: false as const, error: applyCookies(NextResponse.json({ error: "Account unavailable." }, { status: 403 })) };
+    return { ok: false as const, error: wrapCookies(jsonPrivate({ error: "Account unavailable." }, { status: 403 })) };
   }
   if (!profile?.onboarding_completed) {
-    return { ok: false as const, error: applyCookies(NextResponse.json({ error: "Complete onboarding first." }, { status: 403 })) };
+    return { ok: false as const, error: wrapCookies(jsonPrivate({ error: "Complete onboarding first." }, { status: 403 })) };
   }
 
-  return { ok: true as const, id: user.id, supabase, applyCookies };
+  return { ok: true as const, id: user.id, supabase, applyCookies: wrapCookies };
 }
 
 const validMood = (v: unknown): v is MoodValue =>
   typeof v === "string" && (moodValues as readonly string[]).includes(v);
 
-const fail = () => NextResponse.json({ error: "Unable to complete this request." }, { status: 500 });
+const fail = () => jsonPrivate({ error: "Unable to complete this request." }, { status: 500 });
 
 export async function GET(request: Request) {
   try {
     const me = await owner(request);
     if (!me.ok) return me.error;
+
+    if (!(await allowRateLimit(`mood-read:${me.id}`, 120, 3600))) {
+      return me.applyCookies(jsonPrivate({ error: "Please wait before loading mood history again." }, { status: 429 }));
+    }
 
     const url = new URL(request.url);
     const days = Number(url.searchParams.get("days") || 30);
@@ -70,7 +89,7 @@ export async function GET(request: Request) {
 
     if (![7, 30, 90].includes(days) || !Number.isInteger(limit) || !Number.isInteger(offset)) {
       return me.applyCookies(
-        NextResponse.json({ error: "Invalid history range or pagination." }, { status: 400 }),
+        jsonPrivate({ error: "Invalid history range or pagination." }, { status: 400 }),
       );
     }
 
@@ -83,10 +102,10 @@ export async function GET(request: Request) {
       .order("created_at", { ascending: false })
       .range(offset, offset + limit - 1);
 
-    if (error) return fail();
+    if (error) return me.applyCookies(fail());
 
     return me.applyCookies(
-      NextResponse.json({ entries: ((data ?? []) as MoodRow[]).map(toClientEntry) }),
+      jsonPrivate({ entries: ((data ?? []) as MoodRow[]).map(toClientEntry) }),
     );
   } catch {
     return fail();
@@ -95,7 +114,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    return jsonPrivate({ error: "Invalid request origin." }, { status: 403 });
   }
   try {
     const me = await owner(request);
@@ -103,7 +122,7 @@ export async function POST(request: Request) {
 
     if (!(await allowRateLimit(`mood:${me.id}`, 40, 3600))) {
       return me.applyCookies(
-        NextResponse.json({ error: "Please wait before checking in again." }, { status: 429 }),
+        jsonPrivate({ error: "Please wait before checking in again." }, { status: 429 }),
       );
     }
 
@@ -111,16 +130,17 @@ export async function POST(request: Request) {
     try {
       body = await request.json();
     } catch {
-      return me.applyCookies(NextResponse.json({ error: "Invalid JSON." }, { status: 400 }));
+      return me.applyCookies(jsonPrivate({ error: "Invalid JSON." }, { status: 400 }));
     }
 
     if (
       !body ||
       typeof body !== "object" ||
+      Array.isArray(body) ||
       !validMood((body as { mood?: unknown }).mood) ||
       Object.keys(body).some((k) => k !== "mood")
     ) {
-      return me.applyCookies(NextResponse.json({ error: "Choose a valid mood." }, { status: 400 }));
+      return me.applyCookies(jsonPrivate({ error: "Choose a valid mood." }, { status: 400 }));
     }
 
     const { data, error } = await me.supabase
@@ -129,9 +149,9 @@ export async function POST(request: Request) {
       .select("id, user_id, mood, created_at, updated_at")
       .single();
 
-    if (error || !data) return fail();
+    if (error || !data) return me.applyCookies(fail());
 
-    return me.applyCookies(NextResponse.json({ entry: toClientEntry(data as MoodRow) }, { status: 201 }));
+    return me.applyCookies(jsonPrivate({ entry: toClientEntry(data as MoodRow) }, { status: 201 }));
   } catch {
     return fail();
   }
@@ -139,42 +159,49 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    return jsonPrivate({ error: "Invalid request origin." }, { status: 403 });
   }
   try {
     const me = await owner(request);
     if (!me.ok) return me.error;
 
+    if (!(await allowRateLimit(`mood-update:${me.id}`, 60, 3600))) {
+      return me.applyCookies(
+        jsonPrivate({ error: "Please wait before updating more check-ins." }, { status: 429 }),
+      );
+    }
+
     let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return me.applyCookies(NextResponse.json({ error: "Invalid JSON." }, { status: 400 }));
+      return me.applyCookies(jsonPrivate({ error: "Invalid JSON." }, { status: 400 }));
     }
 
     const b = body as { id?: unknown; mood?: unknown };
     if (
       !b ||
       typeof b !== "object" ||
-      typeof b.id !== "string" ||
+      Array.isArray(b) ||
+      !isValidUuid(b.id) ||
       !validMood(b.mood) ||
       Object.keys(b).some((k) => !["id", "mood"].includes(k))
     ) {
-      return me.applyCookies(NextResponse.json({ error: "Invalid entry or mood." }, { status: 400 }));
+      return me.applyCookies(jsonPrivate({ error: "Invalid entry or mood." }, { status: 400 }));
     }
 
     const { data, error } = await me.supabase
       .from("mood_entries")
       .update({ mood: b.mood, updated_at: new Date().toISOString() })
-      .eq("id", b.id)
+      .eq("id", b.id.trim())
       .eq("user_id", me.id)
       .select("id, user_id, mood, created_at, updated_at")
       .maybeSingle();
 
-    if (error) return fail();
+    if (error) return me.applyCookies(fail());
     return data
-      ? me.applyCookies(NextResponse.json({ entry: toClientEntry(data as MoodRow) }))
-      : me.applyCookies(NextResponse.json({ error: "Entry not found." }, { status: 404 }));
+      ? me.applyCookies(jsonPrivate({ entry: toClientEntry(data as MoodRow) }))
+      : me.applyCookies(jsonPrivate({ error: "Entry not found." }, { status: 404 }));
   } catch {
     return fail();
   }
@@ -182,28 +209,34 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    return jsonPrivate({ error: "Invalid request origin." }, { status: 403 });
   }
   try {
     const me = await owner(request);
     if (!me.ok) return me.error;
 
+    if (!(await allowRateLimit(`mood-delete:${me.id}`, 60, 3600))) {
+      return me.applyCookies(
+        jsonPrivate({ error: "Please wait before deleting more check-ins." }, { status: 429 }),
+      );
+    }
+
     const id = new URL(request.url).searchParams.get("id");
-    if (!id) {
-      return me.applyCookies(NextResponse.json({ error: "Entry id required." }, { status: 400 }));
+    if (!isValidUuid(id)) {
+      return me.applyCookies(jsonPrivate({ error: "Valid entry id required." }, { status: 400 }));
     }
 
     const { data, error } = await me.supabase
       .from("mood_entries")
       .delete()
-      .eq("id", id)
+      .eq("id", id.trim())
       .eq("user_id", me.id)
       .select("id");
 
-    if (error) return fail();
+    if (error) return me.applyCookies(fail());
     return data && data.length > 0
-      ? me.applyCookies(NextResponse.json({ ok: true }))
-      : me.applyCookies(NextResponse.json({ error: "Entry not found." }, { status: 404 }));
+      ? me.applyCookies(jsonPrivate({ ok: true }))
+      : me.applyCookies(jsonPrivate({ error: "Entry not found." }, { status: 404 }));
   } catch {
     return fail();
   }

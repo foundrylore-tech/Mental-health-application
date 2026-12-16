@@ -2,19 +2,29 @@ import { createSupabaseServerClient, hasSupabaseConfig } from "@/lib/supabase/se
 
 export const dynamic = "force-dynamic";
 
+function jsonHealth(body: unknown, init?: ResponseInit) {
+  return Response.json(body, {
+    ...init,
+    headers: {
+      "Cache-Control": "no-store, max-age=0",
+      ...(init?.headers ?? {}),
+    },
+  });
+}
+
 export async function GET() {
   if (!hasSupabaseConfig()) {
-    return Response.json({ ok: false, error: "Supabase not configured" }, { status: 503 });
+    return jsonHealth({ ok: false, error: "Supabase not configured" }, { status: 503 });
   }
   try {
     const supabase = await createSupabaseServerClient();
     const { error } = await supabase.rpc("is_handle_available", { candidate: "healthcheck_probe" });
     if (error) {
-      return Response.json({ ok: false }, { status: 500 });
+      return jsonHealth({ ok: false }, { status: 500 });
     }
-    return Response.json({ ok: true });
+    return jsonHealth({ ok: true });
   } catch (error) {
     console.error("[health]", error instanceof Error ? error.message : error);
-    return Response.json({ ok: false }, { status: 500 });
+    return jsonHealth({ ok: false }, { status: 500 });
   }
 }

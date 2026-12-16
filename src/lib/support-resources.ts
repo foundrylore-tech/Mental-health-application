@@ -51,7 +51,7 @@ export const emergencyServices: VerifiedResource = {
   summary: "The national emergency number. Use it if you or someone else is in immediate danger.",
   numbers: [{ label: "National emergency number", display: "911", tel: "911" }],
   sources: [{ name: "Emergency 911 National Office — Emergency Hotline Numbers", url: "https://e911.gov.ph/emergency-hotline-numbers/" }],
-  lastVerified: "2026-12-12",
+  lastVerified: "2026-12-15",
 };
 
 export const crisisResources: SupportResource[] = [
@@ -76,7 +76,7 @@ export const crisisResources: SupportResource[] = [
         url: "https://pia.gov.ph/news/luzon/doh-mental-health-programs-crisis-hotlines-available-this-undas/",
       },
     ],
-    lastVerified: "2026-12-12",
+    lastVerified: "2026-12-15",
   },
   {
     id: "other-hotlines",

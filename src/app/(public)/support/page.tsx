@@ -109,14 +109,22 @@ export default function SupportCenterPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle as="h2" id="peer-heading" className="text-lavender-ink">
-                  Peer support requests
+                  Peer support spaces
                 </CardTitle>
-                <Badge tone="lavender">Coming in a future phase</Badge>
+                <Badge tone="lavender">Available when signed in</Badge>
               </div>
               <CardDescription className="mt-1.5 text-lavender-ink/90">
-                Soon you&apos;ll be able to ask the community for company or a listening ear. Peers are not counsellors
-                and cannot respond to emergencies.
+                Share reflections in the moderated Community feed or join small topic-based Support Circles (up to 12 peers).
+                Peers are not counsellors and cannot respond to emergencies.
               </CardDescription>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link href="/community" className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}>
+                  Open Community
+                </Link>
+                <Link href="/support-circles" className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}>
+                  Open Support Circles
+                </Link>
+              </div>
             </div>
           </Card>
         </section>
@@ -126,8 +134,8 @@ export default function SupportCenterPage() {
             <HandHeart aria-hidden="true" />
             Urgent help
           </Link>
-          <Link href="/preview/home" className={cn(buttonVariants({ variant: "secondary" }))}>
-            Back to the app preview
+          <Link href="/" className={cn(buttonVariants({ variant: "secondary" }))}>
+            Back to Kalma
             <ArrowRight aria-hidden="true" />
           </Link>
         </div>

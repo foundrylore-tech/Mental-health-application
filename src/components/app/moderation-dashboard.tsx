@@ -14,10 +14,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import {
+  getModerationActionLabel,
   getPostTypeMeta,
   getReportReasonMeta,
   getTopicMeta,
-  MODERATION_ACTION_TYPES,
   MODERATION_NOTE_MAX_LENGTH,
   MODERATION_REASON_MAX_LENGTH,
   type ModerationActionType,
@@ -146,7 +146,7 @@ function statusLabel(status: ReportStatus) {
 }
 
 function actionLabel(type: string) {
-  return MODERATION_ACTION_TYPES.find((a) => a.value === type)?.label ?? type;
+  return getModerationActionLabel(type);
 }
 
 export function ModerationDashboard({

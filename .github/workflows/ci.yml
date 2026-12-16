@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-security:
+    name: Typecheck, Lint, Test & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit & API tests (Vitest)
+        run: npm run test
+
+      - name: Pure logic & security tests (node:test)
+        run: npx --yes tsx --test tests/phase9-pure.node.ts
+
+      - name: Next.js production build
+        env:
+          NODE_ENV: production
+        run: npm run build
+
+      - name: OpenNext Cloudflare Workers build
+        env:
+          NODE_ENV: production
+        run: npm run cf:build
+
+      - name: Dependency audit (high/critical gate)
+        run: bun audit --audit-level=high
+
+      - name: Verify SQL migrations & no hardcoded secrets in src
+        run: |
+          test -f docs/supabase-rls-schema.sql
+          test -f docs/supabase-post-phase8-fixes.sql
+          ! grep -rnE 'SUPABASE_SERVICE_ROLE_KEY\s*=\s*["'\''][a-zA-Z0-9._-]{20,}' src

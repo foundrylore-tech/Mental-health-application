@@ -113,6 +113,15 @@ export const moderationActionTypeValues = MODERATION_ACTION_TYPES.map((a) => a.v
   ...ModerationActionType[],
 ];
 
+export const ALL_AUDIT_ACTION_TYPES = [
+  ...MODERATION_ACTION_TYPES,
+  { value: "archive_circle", label: "Archive circle" },
+] as const;
+
+export function getModerationActionLabel(value: string): string {
+  return ALL_AUDIT_ACTION_TYPES.find((a) => a.value === value)?.label ?? value;
+}
+
 export const POST_MAX_LENGTH = 5000;
 export const COMMENT_MAX_LENGTH = 1500;
 export const CONTENT_WARNING_MAX_LENGTH = 160;

@@ -1,6 +1,7 @@
 import { ChevronRight, Gamepad2, HeartHandshake, Info, LifeBuoy, ScrollText, ShieldAlert, ShieldCheck, Sparkles, FileText, Scale, Wind, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AccountPrivacyControls } from "@/components/app/account-privacy-controls";
 import { ThemeSelector } from "@/components/layout/theme-menu";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -25,11 +26,8 @@ const links: { href: string; label: string; note: string; icon: LucideIcon }[] =
 ];
 
 const later = [
-  "Profile and display name",
-  "Privacy controls",
-  "Account security",
-  "Notification settings",
-  "Data export and deletion",
+  "Profile and display handle editing",
+  "Granular notification preferences",
 ];
 
 export default async function MorePage() {
@@ -38,7 +36,7 @@ export default async function MorePage() {
 
   return (
     <div className="mx-auto w-full max-w-[672px]">
-      <PageHeader eyebrow="More" title="Settings & information" description="Make Kalma comfortable for you, and find help any time." />
+      <PageHeader eyebrow="More" title="Settings & information" description="Make Kalma comfortable for you, manage your personal data, and find help any time." />
 
       <div className="flex flex-col gap-6">
         {isModerator ? (
@@ -67,6 +65,8 @@ export default async function MorePage() {
           <ThemeSelector />
         </Card>
 
+        <AccountPrivacyControls handle={current.profile.handle} email={current.user.email ?? ""} />
+
         <Card as="section" aria-labelledby="help-heading" padding="sm">
           <h2 id="help-heading" className="px-3 pb-1 pt-2 text-h3 font-semibold">
             Help &amp; information
@@ -90,7 +90,7 @@ export default async function MorePage() {
         <Card as="section" variant="sunken" aria-labelledby="later-heading">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle as="h2" id="later-heading" className="text-lg">
-              Coming in later phases
+              Coming in later updates
             </CardTitle>
             <Badge>Not available yet</Badge>
           </div>

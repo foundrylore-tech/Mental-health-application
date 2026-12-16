@@ -1,4 +1,5 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { getRuntimeEnv } from "@/lib/runtime-env";
@@ -10,6 +11,10 @@ export function getSupabaseConfig() {
   return { url, anonKey };
 }
 
+export function getSupabaseServiceRoleKey(): string | undefined {
+  return getRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY")?.trim() || undefined;
+}
+
 export function hasSupabaseConfig(): boolean {
   const { url, anonKey } = getSupabaseConfig();
   if (!url || !anonKey) return false;
@@ -19,6 +24,44 @@ export function hasSupabaseConfig(): boolean {
   } catch {
     return false;
   }
+}
+
+export function hasSupabaseServiceRoleConfig(): boolean {
+  return hasSupabaseConfig() && Boolean(getSupabaseServiceRoleKey());
+}
+
+/** Server-only admin client for privileged operations such as deleting auth.users records. */
+export function createSupabaseAdminClient() {
+  const { url } = getSupabaseConfig();
+  const serviceRoleKey = getSupabaseServiceRoleKey();
+  if (!url || !serviceRoleKey) {
+    throw new Error("Supabase service role key is not configured.");
+  }
+  return createClient(url, serviceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
+
+/**
+ * Verifies a signed-in member's current password in a stateless ephemeral client
+ * so existing browser session cookies are never modified before confirmation succeeds.
+ */
+export async function verifyAccountPasswordWithAnonClient(email: string, password: string): Promise<boolean> {
+  const { url, anonKey } = getSupabaseConfig();
+  if (!url || !anonKey) {
+    throw new Error("Supabase is not configured.");
+  }
+  const client = createClient(url, anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  return !error && Boolean(data.user);
 }
 
 function buildCookieOptions(options: CookieOptions, isHttps: boolean): CookieOptions & { partitioned?: boolean } {

@@ -152,7 +152,7 @@ export function MindfulnessSessionView({ initialSession }: { initialSession?: st
                 aria-pressed={minutes === m}
                 onClick={() => handleSelectDuration(m)}
                 className={cn(
-                  "inline-flex min-h-9 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
+                  "inline-flex min-h-11 items-center rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
                   minutes === m
                     ? "border-moss/45 bg-moss-soft text-moss-ink"
                     : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",

@@ -5,7 +5,7 @@ export const supportCircles = pgTable(
   "support_circles",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    ownerId: uuid("owner_id").notNull(),
+    ownerId: uuid("owner_id"),
     name: text("name").notNull(),
     description: text("description").notNull(),
     guidelines: text("guidelines").notNull(),
@@ -140,7 +140,7 @@ export const supportCircleActions = pgTable(
     circleId: uuid("circle_id")
       .notNull()
       .references(() => supportCircles.id, { onDelete: "cascade" }),
-    actorId: uuid("actor_id").notNull(),
+    actorId: uuid("actor_id"),
     actionType: text("action_type").notNull(),
     targetType: text("target_type").notNull(),
     targetId: uuid("target_id").notNull(),

@@ -365,7 +365,7 @@ export function SupportCirclePostCard({
           type="button"
           onClick={toggleComments}
           aria-expanded={commentsOpen}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-control px-2.5 text-xs font-medium text-ink-soft transition-colors hover:bg-sunken hover:text-ink"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2.5 text-xs font-medium text-ink-soft transition-colors hover:bg-sunken hover:text-ink"
         >
           <MessageSquare className="size-4" aria-hidden="true" />
           {commentCount === 0
@@ -409,7 +409,7 @@ export function SupportCirclePostCard({
                                 setEditingCommentId(comment.id);
                                 setEditingCommentContent(comment.content);
                               }}
-                              className="inline-flex size-8 items-center justify-center rounded-full text-ink-faint hover:bg-sunken hover:text-ink"
+                              className="inline-flex size-11 items-center justify-center rounded-full text-ink-faint hover:bg-sunken hover:text-ink"
                             >
                               <Pencil className="size-3.5" aria-hidden="true" />
                             </button>
@@ -417,7 +417,7 @@ export function SupportCirclePostCard({
                               type="button"
                               aria-label="Delete reply"
                               onClick={() => void handleDeleteComment(comment.id)}
-                              className="inline-flex size-8 items-center justify-center rounded-full text-urgent hover:bg-urgent-soft"
+                              className="inline-flex size-11 items-center justify-center rounded-full text-urgent hover:bg-urgent-soft"
                             >
                               <Trash2 className="size-3.5" aria-hidden="true" />
                             </button>
@@ -433,7 +433,7 @@ export function SupportCirclePostCard({
                                 label: "circle reply",
                               })
                             }
-                            className="inline-flex size-8 items-center justify-center rounded-full text-ink-faint hover:bg-sunken hover:text-ink"
+                            className="inline-flex size-11 items-center justify-center rounded-full text-ink-faint hover:bg-sunken hover:text-ink"
                           >
                             <Flag className="size-3.5" aria-hidden="true" />
                           </button>
