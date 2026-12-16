@@ -12,7 +12,7 @@ import {
   isRecord,
   jsonPrivate,
 } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +46,11 @@ export async function POST(request: Request) {
     const mod = await authorizeModerator(request);
     if (!mod.ok) return mod.error;
 
-    if (!(await allowRateLimit(`moderation-action:${mod.id}`, 120, 3600))) {
+    const rl = await checkRateLimit(`moderation-action:${mod.id}`, 120, 3600);
+    if (rl.unavailable) {
+      return mod.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return mod.applyCookies(
         jsonPrivate({ error: "Too many moderation actions. Please wait a moment." }, { status: 429 }),
       );

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { allowRateLimit, requestAddress } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE, requestAddress } from "@/lib/rate-limit";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
@@ -27,7 +27,11 @@ export async function POST(request: Request) {
   if (getRuntimeEnv("AUTH_SIGNUP_ENABLED") === "false") {
     return jsonNoStore({ message: "Registration is currently closed." }, { status: 403 });
   }
-  if (!(await allowRateLimit(`auth-signup:${requestAddress(request)}`, 5, 3600))) {
+  const rl = await checkRateLimit(`auth-signup:${requestAddress(request)}`, 5, 3600);
+  if (rl.unavailable) {
+    return jsonNoStore({ message: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+  if (rl.limited) {
     return jsonNoStore({ message: "Too many registration attempts. Please wait before trying again." }, { status: 429 });
   }
 

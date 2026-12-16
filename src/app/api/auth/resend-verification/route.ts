@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { allowRateLimit, requestAddress } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE, requestAddress } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
@@ -17,7 +17,11 @@ export async function POST(request: Request) {
   if (!hasSupabaseConfig()) {
     return jsonNoStore({ message: "Authentication is not configured." }, { status: 503 });
   }
-  if (!(await allowRateLimit(`auth-verify:${requestAddress(request)}`, 3, 3600))) {
+  const rl = await checkRateLimit(`auth-verify:${requestAddress(request)}`, 3, 3600);
+  if (rl.unavailable) {
+    return jsonNoStore({ message: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+  if (rl.limited) {
     return jsonNoStore({ message: "Too many verification requests. Please wait before trying again." }, { status: 429 });
   }
 

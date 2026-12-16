@@ -157,6 +157,10 @@ test("buildPersonalDataExport & sanitizeExportFilename structure portable RA 101
 
   const serialized = JSON.stringify(bundle);
   assert.equal(bundle.schemaVersion, "kalma-export-v1");
+  assert.equal(bundle.manifest.complete, true);
+  assert.equal(bundle.manifest.counts.journalEntries, 1);
+  assert.equal(bundle.manifest.counts.favoriteActivityIds, 1);
+  assert.equal(bundle.manifest.totalItems, 2);
   assert.ok(serialized.includes("Evening reflection"));
   assert.equal(serialized.includes('"ciphertext":'), false);
   assert.equal(serialized.includes('"authTag":'), false);

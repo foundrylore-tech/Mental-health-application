@@ -7,7 +7,7 @@ import {
   jsonPrivate,
 } from "@/lib/community/server";
 import { validHandle } from "@/lib/handles";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +23,11 @@ export async function GET(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-block-read:${me.id}`, 120, 3600))) {
+    const rl = await checkRateLimit(`community-block-read:${me.id}`, 120, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );
@@ -56,7 +60,11 @@ export async function POST(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-block:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`community-block:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many block actions. Please wait a moment." }, { status: 429 }),
       );
@@ -148,7 +156,11 @@ export async function DELETE(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-block:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`community-block:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many block actions. Please wait a moment." }, { status: 429 }),
       );

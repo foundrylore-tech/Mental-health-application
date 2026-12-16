@@ -7,7 +7,7 @@ import {
   isRecord,
   jsonPrivate,
 } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import {
   isValidCirclePostType,
@@ -68,7 +68,11 @@ export async function GET(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-posts-read:${me.id}`, 300, 3600))) {
+    const rl = await checkRateLimit(`circle-posts-read:${me.id}`, 300, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );
@@ -147,7 +151,11 @@ export async function POST(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-post-create:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`circle-post-create:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Please pause a bit before sharing another post." }, { status: 429 }),
       );
@@ -214,7 +222,11 @@ export async function PATCH(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-post-edit:${me.id}`, 40, 3600))) {
+    const rl = await checkRateLimit(`circle-post-edit:${me.id}`, 40, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many post updates. Please wait a moment." }, { status: 429 }),
       );
@@ -300,7 +312,11 @@ export async function DELETE(
       return me.applyCookies(jsonPrivate({ error: "Valid circle and post ids are required." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-post-delete:${me.id}`, 40, 3600))) {
+    const rl = await checkRateLimit(`circle-post-delete:${me.id}`, 40, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many delete requests. Please wait a moment." }, { status: 429 }),
       );

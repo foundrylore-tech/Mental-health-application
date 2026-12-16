@@ -1,6 +1,6 @@
 import { validateAccountDeletionInput } from "@/lib/account/privacy-tools";
 import { failPrivate, jsonPrivate } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import {
   createSupabaseAdminClient,
@@ -32,7 +32,11 @@ export async function POST(request: Request) {
       return applyCookies(jsonPrivate({ error: "Verified email required." }, { status: 403 }));
     }
 
-    if (!(await allowRateLimit(`account-delete:${user.id}`, 3, 3600))) {
+    const rl = await checkRateLimit(`account-delete:${user.id}`, 3, 3600);
+    if (rl.unavailable) {
+      return applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return applyCookies(
         jsonPrivate({ error: "Too many account deletion attempts. Please wait before trying again." }, { status: 429 }),
       );

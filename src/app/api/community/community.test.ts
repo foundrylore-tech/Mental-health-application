@@ -114,6 +114,7 @@ const state = vi.hoisted(() => ({
   modActions: [] as StoredModAction[],
   accountWarnings: [] as StoredAccountWarning[],
   rateLimitAllowed: true,
+  rateLimitStatus: null as null | "allowed" | "limited" | "unavailable",
   throwDbError: false,
   clockMs: Date.parse("2026-12-13T10:00:00.000Z"),
 }));
@@ -170,7 +171,16 @@ function canSeeComment(viewerId: string, c: StoredComment): boolean {
 }
 
 vi.mock("@/lib/rate-limit", () => ({
-  allowRateLimit: vi.fn(async () => state.rateLimitAllowed),
+  RATE_LIMIT_UNAVAILABLE_MESSAGE: "Service protection check is temporarily unavailable. Please try again shortly.",
+  checkRateLimit: vi.fn(async () => {
+    const status = state.rateLimitStatus ?? (state.rateLimitAllowed ? "allowed" : "limited");
+    return {
+      status,
+      allowed: status === "allowed",
+      limited: status === "limited",
+      unavailable: status === "unavailable",
+    };
+  }),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -1233,6 +1243,7 @@ describe("Phase 6 Community & Moderation API integration suite", () => {
     state.hasConfig = true;
     state.currentUser = null;
     state.rateLimitAllowed = true;
+    state.rateLimitStatus = null;
     state.throwDbError = false;
     state.consents = [];
     state.posts = [];
@@ -1833,6 +1844,7 @@ describe("Phase 6 Community & Moderation API integration suite", () => {
 
   it("enforces rate limiting and returns generic error responses on DB failures", async () => {
     actAs(USER_ALICE);
+    state.rateLimitStatus = null;
     state.rateLimitAllowed = false;
     const limited = await postsRoute.POST(
       req("/api/community/posts", {
@@ -1847,6 +1859,21 @@ describe("Phase 6 Community & Moderation API integration suite", () => {
     );
     expect(limited.status).toBe(429);
 
+    state.rateLimitStatus = "unavailable";
+    const unavailable = await postsRoute.POST(
+      req("/api/community/posts", {
+        method: "POST",
+        body: JSON.stringify({
+          topic: "general-support",
+          postType: "discussion",
+          content: "Rate limiter unavailable post",
+          guidelinesConfirmed: true,
+        }),
+      }),
+    );
+    expect(unavailable.status).toBe(503);
+
+    state.rateLimitStatus = null;
     state.rateLimitAllowed = true;
     state.throwDbError = true;
     const dbErr = await postsRoute.GET(req("/api/community/posts"));

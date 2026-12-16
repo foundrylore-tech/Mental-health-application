@@ -7,7 +7,7 @@ import {
   jsonPrivate,
 } from "@/lib/community/server";
 import { validHandle } from "@/lib/handles";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createInviteTokenPair } from "@/lib/support-circles/server";
 
@@ -30,7 +30,11 @@ export async function POST(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-invite-create:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`circle-invite-create:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many invitations sent recently. Please wait a moment." }, { status: 429 }),
       );
@@ -104,7 +108,11 @@ export async function DELETE(
       return me.applyCookies(jsonPrivate({ error: "Valid circle and invitation ids are required." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-invite-revoke:${me.id}`, 40, 3600))) {
+    const rl = await checkRateLimit(`circle-invite-revoke:${me.id}`, 40, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );

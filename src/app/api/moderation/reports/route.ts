@@ -1,6 +1,6 @@
 import { isValidReportStatus } from "@/lib/community/constants";
 import { authorizeModerator, failPrivate, jsonPrivate } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +40,11 @@ export async function GET(request: Request) {
     const mod = await authorizeModerator(request);
     if (!mod.ok) return mod.error;
 
-    if (!(await allowRateLimit(`moderation-read:${mod.id}`, 200, 3600))) {
+    const rl = await checkRateLimit(`moderation-read:${mod.id}`, 200, 3600);
+    if (rl.unavailable) {
+      return mod.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return mod.applyCookies(
         jsonPrivate({ error: "Too many moderation requests. Please wait a moment." }, { status: 429 }),
       );

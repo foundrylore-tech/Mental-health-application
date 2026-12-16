@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { allowRateLimit, requestAddress } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE, requestAddress } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
@@ -24,7 +24,11 @@ export async function POST(request: Request) {
   if (!hasSupabaseConfig()) {
     return jsonNoStore({ message: "Authentication is not configured." }, { status: 503 });
   }
-  if (!(await allowRateLimit(`auth-signin:${requestAddress(request)}`, 10, 300))) {
+  const ipRate = await checkRateLimit(`auth-signin:${requestAddress(request)}`, 10, 300);
+  if (ipRate.unavailable) {
+    return jsonNoStore({ message: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+  if (ipRate.limited) {
     return jsonNoStore({ message: "Too many sign-in attempts. Please wait a few minutes." }, { status: 429 });
   }
 
@@ -43,7 +47,11 @@ export async function POST(request: Request) {
   }
 
   const emailDigest = createHash("sha256").update(email).digest("hex").slice(0, 32);
-  if (!(await allowRateLimit(`auth-signin-acct:${emailDigest}`, 10, 900))) {
+  const acctRate = await checkRateLimit(`auth-signin-acct:${emailDigest}`, 10, 900);
+  if (acctRate.unavailable) {
+    return jsonNoStore({ message: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+  if (acctRate.limited) {
     return jsonNoStore({ message: "Too many sign-in attempts. Please wait a few minutes." }, { status: 429 });
   }
 

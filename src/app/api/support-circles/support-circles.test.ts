@@ -144,6 +144,7 @@ const state = vi.hoisted(() => ({
   blocks: [] as StoredBlock[],
   warnings: [] as StoredWarning[],
   rateLimitAllowed: true,
+  rateLimitStatus: null as null | "allowed" | "limited" | "unavailable",
   throwDbError: false,
   clockMs: Date.parse("2026-12-14T08:00:00.000Z"),
 }));
@@ -200,7 +201,16 @@ function resolveUserByHandle(handle: string) {
 }
 
 vi.mock("@/lib/rate-limit", () => ({
-  allowRateLimit: vi.fn(async () => state.rateLimitAllowed),
+  RATE_LIMIT_UNAVAILABLE_MESSAGE: "Service protection check is temporarily unavailable. Please try again shortly.",
+  checkRateLimit: vi.fn(async () => {
+    const status = state.rateLimitStatus ?? (state.rateLimitAllowed ? "allowed" : "limited");
+    return {
+      status,
+      allowed: status === "allowed",
+      limited: status === "limited",
+      unavailable: status === "unavailable",
+    };
+  }),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -1251,6 +1261,7 @@ beforeEach(() => {
   state.blocks = [];
   state.warnings = [];
   state.rateLimitAllowed = true;
+  state.rateLimitStatus = null;
   state.throwDbError = false;
   seedUsers();
 });
@@ -1842,10 +1853,16 @@ describe("Phase 7 Support Circles API & Security Integration Suite", () => {
     expect(leaveAfterTransfer.status).toBe(200);
 
     // Rate limiting & generic 500 error masking
+    state.rateLimitStatus = null;
     state.rateLimitAllowed = false;
     const rateLimited = await circlesRoute.GET(makeReq("http://localhost:3000/api/support-circles"));
     expect(rateLimited.status).toBe(429);
 
+    state.rateLimitStatus = "unavailable";
+    const rateUnavailable = await circlesRoute.GET(makeReq("http://localhost:3000/api/support-circles"));
+    expect(rateUnavailable.status).toBe(503);
+
+    state.rateLimitStatus = null;
     state.rateLimitAllowed = true;
     state.throwDbError = true;
     const dbErrRes = await circlesRoute.GET(makeReq("http://localhost:3000/api/support-circles"));

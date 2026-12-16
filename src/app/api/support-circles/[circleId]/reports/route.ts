@@ -12,7 +12,7 @@ import {
   jsonPrivate,
 } from "@/lib/community/server";
 import { validHandle } from "@/lib/handles";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { isValidCircleReportReason } from "@/lib/support-circles/constants";
 
@@ -37,7 +37,11 @@ export async function POST(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-report:${me.id}`, 15, 3600))) {
+    const rl = await checkRateLimit(`circle-report:${me.id}`, 15, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many reports submitted recently. Please wait before submitting another." }, { status: 429 }),
       );

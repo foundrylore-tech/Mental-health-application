@@ -6,7 +6,7 @@ import {
   isRecord,
   jsonPrivate,
 } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { hashInviteToken, type CircleNotificationDTO, type ViewerCircleInvitationDTO } from "@/lib/support-circles/server";
 
@@ -17,7 +17,11 @@ export async function GET(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`circle-invites-read:${me.id}`, 120, 3600))) {
+    const rl = await checkRateLimit(`circle-invites-read:${me.id}`, 120, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );
@@ -73,7 +77,11 @@ export async function POST(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`circle-invites-respond:${me.id}`, 60, 3600))) {
+    const rl = await checkRateLimit(`circle-invites-respond:${me.id}`, 60, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );

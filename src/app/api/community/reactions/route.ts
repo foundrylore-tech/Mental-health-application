@@ -7,7 +7,7 @@ import {
   isRecord,
   jsonPrivate,
 } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,11 @@ export async function POST(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-reaction:${me.id}`, 90, 3600))) {
+    const rl = await checkRateLimit(`community-reaction:${me.id}`, 90, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many reaction updates. Please wait a moment." }, { status: 429 }),
       );
@@ -98,7 +102,11 @@ export async function DELETE(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-reaction:${me.id}`, 90, 3600))) {
+    const rl = await checkRateLimit(`community-reaction:${me.id}`, 90, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many reaction updates. Please wait a moment." }, { status: 429 }),
       );

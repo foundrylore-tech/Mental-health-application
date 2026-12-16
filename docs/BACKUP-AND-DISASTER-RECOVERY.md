@@ -64,7 +64,7 @@ export SUPABASE_DB_URL
 
 ### 2.3 Run the 3-Step Official `supabase db dump` Export
 
-Using current Supabase CLI flags (`--remote` takes the URI on modern CLI v3+/v4+; on legacy CLI v1/v2 releases replace `--remote="$SUPABASE_DB_URL"` with `--db-url "$SUPABASE_DB_URL"`):
+Using current Supabase CLI v3/v4 syntax (`--remote=<database-url>` / `--remote="$SUPABASE_DB_URL"` per `supabase-db-remote`; older CLI v1/v2 releases used the deprecated `--db-url "$SUPABASE_DB_URL"` flag):
 
 ```bash
 # 1. Roles & grants
@@ -151,8 +151,11 @@ The three generated SQL files (`roles.sql`, `schema.sql`, `data.sql`) are **not*
 
 Execute this rehearsal strictly against a **separate staging Supabase project and staging Worker environment** — **never** against production, **never** running `drizzle` migrations on production, and **never** weakening RLS, `REVOKE` grants, or privacy boundaries to force tests to pass.
 
-1. **Provision / Select Isolated Staging Project:** Create or select a dedicated staging Supabase project (and paired staging Worker/secret environment). Never point `NEW_DB_URL` at production.
-2. **Restore Roles, Schema & Data in Official Order:**
+1. **Provision / Select Isolated Staging Project:** Create or select a dedicated staging Supabase project (and paired staging Worker/secret environment). Never point `STAGING_DB_URL` at production.
+2. **Pre-Restore Privilege Review (Required Before Running SQL Files):**
+   - Per official Supabase backup/restore documentation, a fresh target Supabase project configures default role privileges (`ALTER DEFAULT PRIVILEGES`) that can inadvertently grant broader permissions (e.g., to `anon`, `authenticated`, or `service_role`) than intended on restored objects, and `roles.sql` may reference `supabase_admin` or `cli_login_postgres` statements that require careful inspection.
+   - Before executing `schema.sql` / `data.sql` in staging, **inspect `roles.sql` and the target project's current `\ddp` default privileges** in `psql` and apply only pre-reviewed `ALTER DEFAULT PRIVILEGES ... REVOKE ...` statements needed so `anon` and `authenticated` receive **only** the grants intended by KALMA's migrations (do **not** blindly execute unreviewed privilege resets).
+3. **Restore Roles, Schema & Data in Official Order:**
    ```bash
    read -rsp "Enter STAGING Supabase DB connection URI (input hidden): " STAGING_DB_URL
    echo
@@ -165,13 +168,13 @@ Execute this rehearsal strictly against a **separate staging Supabase project an
      --dbname "$STAGING_DB_URL"
    unset STAGING_DB_URL
    ```
-   Confirm `pg_tables.rowsecurity = true` across all 22+ public tables, verify `public.is_blocked_between` remains revoked from `PUBLIC`/`anon`/`authenticated`, and confirm `private.*` helpers remain intact.
-3. **Reconfigure Project-Level Items Omitted by SQL Dump:** Verify staging Supabase Auth settings (Site URL, Redirect URLs, email confirmation templates, custom SMTP/Resend if configured) and custom role passwords if any were created outside Supabase defaults.
-4. **Restore Storage Objects (If Applicable in Future):** Confirmed **N/A today** (`0` Storage bucket usages in `src/`); if Storage is introduced later, restore buckets, policies, and objects prior to app verification.
-5. **Provision Staging Secrets Safely:** Configure staging `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `HYPERDRIVE`, and the matching synthetic/test `JOURNAL_ENCRYPTION_KEY` (and `JOURNAL_ENCRYPTION_KEYS_JSON` if verifying rotated records) via `wrangler secret put` — never print or commit secret values.
-6. **Verify Encrypted Journal Decryption (Without Exposing Plaintext):** Using synthetic/test accounts in staging, load `/journal` or invoke `GET /api/journal-entries` and `GET /api/account/export`, verifying HTTP `200` and coherent title/body rendering in UI assertions **without** logging decrypted journal bodies, IVs, tags, or keys to terminal logs.
-7. **Verify Core App Journeys with Synthetic Test Users:** Confirm sign-in, onboarding status, mood logs (`mood_entries`), community posts/comments/reactions, support circles/invitations, daily challenges/favorites, and `POST /api/account/delete` cascade behavior work cleanly under intact RLS.
-8. **Record Rehearsal Evidence:** Log the staging restore date, CLI/`psql` versions, success/failure outcomes, omissions discovered, and operator sign-off below. **Do not mark this control verified until completed end-to-end.**
+   Confirm `pg_tables.rowsecurity = true` across all 22+ public tables (`+` legacy locked-down tables), verify `public.is_blocked_between` remains revoked from `PUBLIC`/`anon`/`authenticated`, verify column-level `SELECT`/`INSERT`/`UPDATE` grants match `docs/FINAL-RLS-SECURITY-MATRIX.md` & `docs/supabase-post-phase8-fixes.sql`, and confirm `private.*` helpers and `SECURITY DEFINER` `SET search_path` functions remain intact.
+4. **Reconfigure Project-Level Items Omitted by SQL Dump:** Verify staging Supabase Auth settings (Site URL, Redirect URLs, email confirmation templates, custom SMTP/Resend if configured) and custom role passwords if any were created outside Supabase defaults.
+5. **Restore Storage Objects (If Applicable in Future):** Confirmed **N/A today** (`0` Storage bucket usages in `src/`); if Storage is introduced later, restore buckets, policies, and objects prior to app verification.
+6. **Provision Staging Secrets Safely:** Configure staging `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RATE_LIMIT_SECRET`, `HYPERDRIVE`, and the matching synthetic/test `JOURNAL_ENCRYPTION_KEY` (and `JOURNAL_ENCRYPTION_KEYS_JSON` if verifying rotated records) via `wrangler secret put` — never print or commit secret values.
+7. **Verify Encrypted Journal Decryption (Without Exposing Plaintext):** Using synthetic/test accounts in staging, load `/journal` or invoke `GET /api/journal-entries` and `GET /api/account/export`, verifying HTTP `200`, `manifest.complete === true`, and coherent title/body rendering in UI assertions **without** logging decrypted journal bodies, IVs, tags, or keys to terminal logs.
+8. **Verify Core App Journeys with Synthetic Test Users:** Confirm sign-in, onboarding status, mood logs (`mood_entries`), community posts/comments/reactions, support circles/invitations, daily challenges/favorites, and `POST /api/account/delete` cascade behavior work cleanly under intact RLS.
+9. **Record Rehearsal Evidence:** Log the staging restore date, CLI/`psql` versions, success/failure outcomes, omissions discovered, and operator sign-off below. **Do not mark this control verified until completed end-to-end.**
 
 | Rehearsal Date (UTC) | Staging Project Ref | Dump Artifact Tested | RLS / Grant Check | Journal Decryption Check | Outcome & Omissions |
 | --- | --- | --- | --- | --- | --- |
@@ -181,8 +184,9 @@ Execute this rehearsal strictly against a **separate staging Supabase project an
 
 ## 6. Official Supabase References Verified
 
+- Supabase CLI `supabase db dump` reference: https://supabase.com/docs/reference/cli/supabase-db-remote
 - Supabase Free-plan backup FAQ: https://supabase.com/kb/faqs/platform/free-plan-backups
 - Supabase database backups guide: https://supabase.com/docs/guides/platform/backups
 - Supabase CLI backup and restore guide: https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore
-- Supabase CLI global flags / `supabase db dump` reference: https://supabase.com/docs/reference/cli/global-flags
+- Supabase CLI global flags reference: https://supabase.com/docs/reference/cli/global-flags
 - Supabase pricing & plan retention comparison: https://supabase.com/pricing

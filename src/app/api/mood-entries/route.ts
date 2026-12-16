@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { moodValues, type MoodValue } from "@/db/modules/mood-entries";
 import { isValidUuid } from "@/lib/community/constants";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
@@ -78,7 +78,11 @@ export async function GET(request: Request) {
     const me = await owner(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`mood-read:${me.id}`, 120, 3600))) {
+    const rl = await checkRateLimit(`mood-read:${me.id}`, 120, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(jsonPrivate({ error: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 }));
+    }
+    if (rl.limited) {
       return me.applyCookies(jsonPrivate({ error: "Please wait before loading mood history again." }, { status: 429 }));
     }
 
@@ -120,7 +124,11 @@ export async function POST(request: Request) {
     const me = await owner(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`mood:${me.id}`, 40, 3600))) {
+    const rl = await checkRateLimit(`mood:${me.id}`, 40, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(jsonPrivate({ error: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 }));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Please wait before checking in again." }, { status: 429 }),
       );
@@ -165,7 +173,11 @@ export async function PATCH(request: Request) {
     const me = await owner(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`mood-update:${me.id}`, 60, 3600))) {
+    const rl = await checkRateLimit(`mood-update:${me.id}`, 60, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(jsonPrivate({ error: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 }));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Please wait before updating more check-ins." }, { status: 429 }),
       );
@@ -215,7 +227,11 @@ export async function DELETE(request: Request) {
     const me = await owner(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`mood-delete:${me.id}`, 60, 3600))) {
+    const rl = await checkRateLimit(`mood-delete:${me.id}`, 60, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(jsonPrivate({ error: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 }));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Please wait before deleting more check-ins." }, { status: 429 }),
       );

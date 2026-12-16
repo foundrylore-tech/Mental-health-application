@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { normalizeHandle, validHandle } from "@/lib/handles";
-import { allowRateLimit, requestAddress } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE, requestAddress } from "@/lib/rate-limit";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
 function jsonHandle(body: unknown, init?: ResponseInit) {
@@ -10,7 +10,11 @@ function jsonHandle(body: unknown, init?: ResponseInit) {
 }
 
 export async function GET(request: Request) {
-  if (!(await allowRateLimit(`handle:${requestAddress(request)}`, 30, 60))) {
+  const rl = await checkRateLimit(`handle:${requestAddress(request)}`, 30, 60);
+  if (rl.unavailable) {
+    return jsonHandle({ error: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+  if (rl.limited) {
     return jsonHandle({ error: "Too many checks. Please wait a minute." }, { status: 429 });
   }
 

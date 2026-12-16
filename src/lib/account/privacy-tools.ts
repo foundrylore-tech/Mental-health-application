@@ -1,5 +1,17 @@
 export const ACCOUNT_DELETE_PHRASE = "DELETE MY ACCOUNT" as const;
 
+export const PERSONAL_DATA_EXPORT_SCHEMA_VERSION = "kalma-export-v1" as const;
+
+export const PERSONAL_DATA_EXPORT_CATEGORIES = [
+  "account",
+  "consents",
+  "moodEntries",
+  "journalEntries",
+  "activityPreferences",
+  "communityActivity",
+  "supportCirclesActivity",
+] as const;
+
 export type ValidatedAccountDeletion =
   | {
       ok: true;
@@ -73,7 +85,7 @@ export type PersonalDataExportInput = {
     content: string;
     createdAt: string;
     updatedAt: string;
-    decryptionStatus: "ok" | "unavailable";
+    decryptionStatus: "ok";
   }>;
   activityPreferences: {
     favoriteActivityIds: string[];
@@ -187,9 +199,39 @@ export type PersonalDataExportInput = {
 };
 
 export function buildPersonalDataExport(input: PersonalDataExportInput) {
+  const counts = {
+    consents: input.consents.length,
+    moodEntries: input.moodEntries.length,
+    journalEntries: input.journalEntries.length,
+    favoriteActivityIds: input.activityPreferences.favoriteActivityIds.length,
+    dailyChallengeCompletions: input.activityPreferences.dailyChallengeCompletions.length,
+    communityPosts: input.communityActivity.posts.length,
+    communityComments: input.communityActivity.comments.length,
+    communityReactions: input.communityActivity.reactions.length,
+    blockedMemberHandles: input.communityActivity.blockedMemberHandles.length,
+    communityReportsSubmitted: input.communityActivity.reportsSubmitted.length,
+    accountWarnings: input.communityActivity.accountWarnings.length,
+    supportCircleMemberships: input.supportCirclesActivity.memberships.length,
+    supportCircleInvitationsReceived: input.supportCirclesActivity.invitationsReceived.length,
+    supportCircleNotifications: input.supportCirclesActivity.notifications.length,
+    supportCirclePosts: input.supportCirclesActivity.ownPosts.length,
+    supportCircleComments: input.supportCirclesActivity.ownComments.length,
+    supportCircleReportsSubmitted: input.supportCirclesActivity.reportsSubmitted.length,
+  };
+
+  const totalItems = Object.values(counts).reduce((sum, count) => sum + count, 0);
+
   return {
-    schemaVersion: "kalma-export-v1",
+    schemaVersion: PERSONAL_DATA_EXPORT_SCHEMA_VERSION,
     exportedAt: input.exportedAt,
+    manifest: {
+      schemaVersion: PERSONAL_DATA_EXPORT_SCHEMA_VERSION,
+      exportedAt: input.exportedAt,
+      complete: true as const,
+      categories: [...PERSONAL_DATA_EXPORT_CATEGORIES],
+      counts,
+      totalItems,
+    },
     legalNotice:
       "Prepared for personal review and data portability under the Philippine Data Privacy Act (RA 10173). Private journal entries are decrypted server-side into plain text for this export and never include internal encryption ciphertexts, keys, or other members' internal account UUIDs.",
     account: input.account,

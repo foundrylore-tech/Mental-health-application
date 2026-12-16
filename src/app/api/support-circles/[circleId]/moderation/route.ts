@@ -6,7 +6,7 @@ import {
   isRecord,
   jsonPrivate,
 } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,11 @@ export async function GET(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-mod-read:${me.id}`, 180, 3600))) {
+    const rl = await checkRateLimit(`circle-mod-read:${me.id}`, 180, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );
@@ -129,7 +133,11 @@ export async function POST(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-mod-action:${me.id}`, 90, 3600))) {
+    const rl = await checkRateLimit(`circle-mod-action:${me.id}`, 90, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many moderation actions. Please wait a moment." }, { status: 429 }),
       );

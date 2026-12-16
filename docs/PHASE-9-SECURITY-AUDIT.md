@@ -7,7 +7,7 @@
 
 ## 1. Executive Summary
 
-Twelve concrete security and privacy hardening findings were identified during Phase 9 source review and remediated in code (`next.config.ts`, `src/lib/supabase/origin.ts`, `src/app/auth/callback/route.ts`, `src/app/api/auth/*`, `src/app/api/mood-entries/route.ts`, `src/lib/rate-limit.ts`, `src/app/api/account/*`, `src/app/api/health/route.ts`, `src/app/api/handles/route.ts`). Two build-toolchain moderate advisories remain upstream in `bun audit` (zero high/critical). Live multi-user Supabase staging verification and Git-history secret scanning remain unverified in this environment due to lack of staging service-role credentials and `.git` metadata.
+Twelve concrete security and privacy hardening findings were identified during Phase 9 source review and remediated in code (`next.config.ts`, `src/lib/supabase/origin.ts`, `src/app/auth/callback/route.ts`, `src/app/api/auth/*`, `src/app/api/mood-entries/route.ts`, `src/lib/rate-limit.ts` + all 30 rate-limited API routes, `src/app/api/account/*`, `src/app/api/health/route.ts`, `src/app/api/handles/route.ts`). Two build-toolchain moderate advisories remain upstream in `bun audit` (zero high/critical). Live multi-user Supabase staging verification (`Staging Verified: Pending`) and Git-history secret scanning (`Not run / owner action` due to absent `.git` metadata) remain external/owner actions.
 
 ---
 
@@ -39,36 +39,36 @@ Twelve concrete security and privacy hardening findings were identified during P
 - **Evidence:** `sign-in` rate-limited only by client IP (`15 / 900s`), allowing distributed credential stuffing against a single email; `reset-password` lacked rate limiting; email/password inputs lacked explicit upper length caps before calling Supabase.
 - **Reproduction Method:** Inspecting route handlers under `src/app/api/auth/`.
 - **Recommended Fix:** Add SHA-256 keyed per-account rate limiting (`10 / 900s`) on `sign-in`, IP rate limiting (`10 / 900s`) on `reset-password`, and enforce upper length checks (`email <= 254`, `password <= 512`).
-- **Implemented Fix:** Implemented in `src/app/api/auth/sign-in/route.ts`, `reset-password/route.ts`, and sibling auth routes.
-- **Validation Result:** `npm run typecheck`, `npm run lint`, and `npm run test` pass; `/api/auth/phase3.test.ts` passes (`5/5`).
-- **Remaining Risk:** Without Postgres `api_rate_limits` reachable via Hyperdrive, rate limits fall back to per-isolate memory; verify Hyperdrive `api_rate_limits` table availability in staging.
+- **Implemented Fix:** Implemented in `src/app/api/auth/sign-in/route.ts`, `reset-password/route.ts`, and sibling auth routes using fail-closed `checkRateLimit` (Phase 9.2).
+- **Validation Result:** `npm run typecheck`, `npm run lint`, and `npm run test` pass (`src/lib/auth/phase3.test.ts` `5/5`, `src/lib/rate-limit.test.ts` `4/4`).
+- **Remaining Risk:** Verify Hyperdrive `api_rate_limits` table availability and `RATE_LIMIT_SECRET` / server secrets in staging/prod (`Staging Verified: Pending`); routes now fail closed with HTTP `503` if Postgres or the HMAC secret is unavailable in production.
 
 ### F-04: Missing UUID Validation & Read Rate Limiting on `/api/mood-entries`
 - **Severity:** Medium
 - **Affected Component:** `src/app/api/mood-entries/route.ts`
 - **Evidence:** `PATCH` and `DELETE` passed `id` straight to `.eq("id", id)` without verifying UUID format; `GET`, `PATCH`, `DELETE` lacked rate limiting.
 - **Reproduction Method:** Sending malformed `id=not-a-uuid` to `PATCH`/`DELETE /api/mood-entries`.
-- **Recommended Fix:** Reject non-UUID identifiers with HTTP `400` and apply `allowRateLimit` across `GET`/`POST`/`PATCH`/`DELETE`.
-- **Implemented Fix:** Added `isValidUuid` checks and per-user rate limits in `src/app/api/mood-entries/route.ts`; expanded `src/app/api/mood-entries/route.test.ts`.
+- **Recommended Fix:** Reject non-UUID identifiers with HTTP `400` and apply fail-closed `checkRateLimit` across `GET`/`POST`/`PATCH`/`DELETE`.
+- **Implemented Fix:** Added `isValidUuid` checks and fail-closed `checkRateLimit` (`429` limited / `503` unavailable) in `src/app/api/mood-entries/route.ts`; expanded `src/app/api/mood-entries/route.test.ts`.
 - **Validation Result:** `src/app/api/mood-entries/route.test.ts` passes (`5/5`).
 - **Remaining Risk:** None in route handler; live RLS enforced via Supabase `auth.uid() = user_id`.
 
-### F-05: Rate-Limiter Salt Ordering, Header Sanitization & Unbounded Table Growth
-- **Severity:** Low
-- **Affected Component:** `src/lib/rate-limit.ts`
-- **Evidence:** Salt resolution checked `BETTER_AUTH_SECRET` before `JOURNAL_ENCRYPTION_KEY`, `requestAddress` did not validate IP characters/length strictly, and `api_rate_limits` had no periodic cleanup.
-- **Implemented Fix:** Included `JOURNAL_ENCRYPTION_KEY`, capped and regex-sanitized `requestAddress` (`[a-zA-Z0-9.:-]+`, max 64 chars), and added 2%-sampled cleanup of rows older than 24 hours.
-- **Validation Result:** `typecheck` & tests pass.
-- **Remaining Risk:** Low — memory fallback remains single-isolate only when DB config is absent.
+### F-05: Fail-Closed Rate Limiting, Secret Hygiene, Header Sanitization & Cleanup (Remediated in Phase 9.2)
+- **Severity:** High (Pre-Phase 9.2 Fail-Open Risk) -> **Remediated**
+- **Affected Component:** `src/lib/rate-limit.ts` and all 30 rate-limited API route handlers
+- **Evidence:** Phase 9 previously allowed in-memory fallback in production when Postgres/Hyperdrive errored or lacked config, and allowed a public `"kalma-rate-limit"` salt fallback; `requestAddress` was hardened and 24h cleanup added in Phase 9.
+- **Implemented Fix (Phase 9.2):** Replaced `allowRateLimit` with `checkRateLimit()` returning `"allowed" | "limited" | "unavailable"`. In `NODE_ENV=production`, missing HMAC secret (never falling back to `SUPABASE_ANON_KEY` or a public literal), missing DB/Hyperdrive config, invalid DB return rows, or Postgres exceptions fail closed (`status: "unavailable"` -> HTTP `503` across all 30 routes). Bounded in-memory fallback is permitted strictly when `NODE_ENV !== "production"`.
+- **Validation Result:** Verified by `src/lib/rate-limit.test.ts` (`4/4`) and `503` fail-closed route specs across auth, account, mood, journal, activities, community, and support circles.
+- **Remaining Risk:** Verify `api_rate_limits` table & `HYPERDRIVE` connectivity in staging (`Staging Verified: Pending`).
 
-### F-06: Missing User-Initiated Data Export & Self-Service Account Deletion
+### F-06: User-Initiated Data Export & Self-Service Account Deletion (Hardened to Complete-or-Fail in Phase 9.2)
 - **Severity:** High (Privacy / User Control)
 - **Affected Component:** `src/app/api/account/export/route.ts`, `src/app/api/account/delete/route.ts`, `src/lib/account/privacy-tools.ts`, `src/components/app/account-privacy-controls.tsx`, `src/app/(app)/more/page.tsx`
-- **Evidence:** Prior to Phase 9, `/more` listed data export and account deletion under "Not available yet". Furthermore, initial audit of the SQL schema revealed column-level `SELECT` revocations on `author_id`/`user_id`/`reporter_id` across 6 community/circle tables, `challenge_date`/`completed_at` naming on `daily_challenge_completions`, and exact RPC signatures (`get_my_blocked_members`, `get_my_community_reports`, `get_my_support_circles`).
+- **Evidence:** Prior to Phase 9, `/more` listed data export and account deletion under "Not available yet". Phase 9.2 review identified silent partial export risks (feed fallback, empty arrays without `SUPABASE_SERVICE_ROLE_KEY`, unchecked errors, fixed SQL/PostgREST limits/RPC caps, and `"unavailable"` journal placeholders).
 - **Implemented Fix:**
-  - Implemented `GET /api/account/export` (authenticated + email verified + onboarded + `5/hr` rate limit, server-side journal decryption without ciphertext/IV/auth-tag leakage, exact SQL column mapping, scoped `createSupabaseAdminClient` queries when `SUPABASE_SERVICE_ROLE_KEY` is configured with `get_community_posts_feed` fallback).
-  - Implemented `POST /api/account/delete` (Same-origin CSRF check, `3/hr` rate limit, exact phrase `DELETE MY ACCOUNT`, acknowledgement flag, fail-closed `503` if `SUPABASE_SERVICE_ROLE_KEY` unset, stateless anon password re-verification, `auth.admin.deleteUser`, session sign-out, `/sign-in?deleted=1` confirmation).
-- **Validation Result:** `src/app/api/account/account.test.ts` passes (`3/3`), `tests/phase9-pure.node.ts` passes, `curl` confirmed unauthenticated `401` and cross-origin `403`. Live end-to-end deletion against `auth.users` requires staging `SUPABASE_SERVICE_ROLE_KEY` + `docs/supabase-post-phase8-fixes.sql` (**Pending Staging Execution**).
+  - Hardened `GET /api/account/export` to **complete-or-fail** (Phase 9.2): authenticated + email verified + onboarded + fail-closed `5/hr` rate limit; requires `SUPABASE_SERVICE_ROLE_KEY` and `JOURNAL_ENCRYPTION_KEY` (`503` if unavailable); paginates all collections deterministically (`EXPORT_PAGE_SIZE = 200` with `id` tie-breaker) directly via scoped `me.id` queries to eliminate RPC `LIMIT 25/30/40` and `1000`-row caps; checks every query/lookup error (`500` on any failure); fails with `500` if any journal entry fails decryption; strips ciphertexts/IVs/auth-tags/keys/other-user UUIDs/`issued_by`/`token_hash`; emits completion `manifest` (`complete: true`, categories, counts).
+  - Implemented `POST /api/account/delete` (Same-origin CSRF check, `3/hr` fail-closed rate limit, exact phrase `DELETE MY ACCOUNT`, acknowledgement flag, fail-closed `503` if `SUPABASE_SERVICE_ROLE_KEY` unset, stateless anon password re-verification, `auth.admin.deleteUser`, session sign-out, `/sign-in?deleted=1` confirmation).
+- **Validation Result:** `src/app/api/account/account.test.ts` passes (`5/5` including 20 error paths, multi-page >200-row pagination, single corrupt journal entry failure, cross-user isolation, and provider failures) and `tests/phase9-pure.node.ts` passes (`6/6`). Live end-to-end execution against staging `auth.users` & `SUPABASE_SERVICE_ROLE_KEY` remains **Staging Verified: Pending**.
 
 ### F-07: Dead/Dev-Only Links Exposed in Production UI
 - **Severity:** Medium (Availability / Broken Journey)
@@ -91,16 +91,16 @@ Twelve concrete security and privacy hardening findings were identified during P
 
 ### F-10: Production Registration Gate (`AUTH_SIGNUP_ENABLED`)
 - **Severity:** Informational / Verified Closed (Pre-Launch Hold)
-- **Affected Component:** `wrangler.jsonc` line 22 (`"AUTH_SIGNUP_ENABLED": "false"`)
+- **Affected Component:** `wrangler.jsonc` line 22 (`"AUTH_SIGNUP_ENABLED": "false"`) and `"keep_vars": true`
 - **Evidence:** Prior to Phase 9.1, `wrangler.jsonc` enabled signup (`"true"`). The owner subsequently updated line 22 to `"AUTH_SIGNUP_ENABLED": "false"`, matching `src/app/api/auth/sign-up/route.ts`'s fail-closed registration guard.
-- **Recommended Action:** Keep `"AUTH_SIGNUP_ENABLED": "false"` in `wrangler.jsonc` and confirm Cloudflare Dashboard environment variables match `"false"` until legal/DPO review, backup/restore rehearsal, `SUPABASE_SERVICE_ROLE_KEY`, and staging RLS checks pass.
+- **Recommended Action:** Keep `"AUTH_SIGNUP_ENABLED": "false"` in `wrangler.jsonc`. Because `wrangler.jsonc` specifies `keep_vars: true`, the effective Cloudflare Dashboard environment variable must be verified by the owner (`Owner action / Not verified`) until legal/DPO review, backup/restore rehearsal, `SUPABASE_SERVICE_ROLE_KEY`, and staging RLS checks pass.
 
 ### F-11: Dependency Vulnerability Check (`bun audit`)
 - **Severity:** Moderate (Dev/Build Tooling Only)
-- **Evidence:** `bun audit` on `2026-12-15` reported 2 moderate advisories: `esbuild` (`<=0.24.2`, GHSA-67mh-4wv8-2f99 — dev server only, under `drizzle-kit`, `vitest`, `wrangler`, `@opennextjs/cloudflare`) and `terser` (`<5.51.3`, GHSA-6jpm-p5cq-9q44 — input sourcemap leakage under `vitest`/`@opennextjs/aws`). **0 High, 0 Critical vulnerabilities** (`bun audit --audit-level=high` exits `0`).
+- **Evidence:** `bun audit` reported 2 moderate advisories: `esbuild` (`<=0.24.2`, GHSA-67mh-4wv8-2f99 — dev server only, under `drizzle-kit`, `vitest`, `wrangler`, `@opennextjs/cloudflare`) and `terser` (`<5.51.3`, GHSA-6jpm-p5cq-9q44 — input sourcemap leakage under `vitest`/`@opennextjs/aws`). **0 High, 0 Critical vulnerabilities** (`bun audit --audit-level=high` exits `0`).
 - **Remaining Risk:** Low — build/test tooling only, not shipped as runtime server dependencies; revisit via controlled lockfile update post-release.
 
 ### F-12: Git History Credential Scan
-- **Severity:** Informational / Unverified Locally
+- **Severity:** Informational — **Not run / owner action**
 - **Evidence:** No `.git` metadata directory exists in this container workspace (`git` history is unavailable locally), while static scan of `src/` (`grep -rnE`) found zero hardcoded credentials.
-- **Recommended Action:** Run `gitleaks detect` or `trufflehog git` against the remote GitHub repository history prior to public release.
+- **Recommended Action (`Not run / owner action`):** Run `gitleaks detect` or `trufflehog git` against the remote GitHub repository history prior to public release.

@@ -8,7 +8,7 @@ import {
   jsonPrivate,
   type CommunityCommentDTO,
 } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,11 @@ export async function GET(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-comment-read:${me.id}`, 300, 3600))) {
+    const rl = await checkRateLimit(`community-comment-read:${me.id}`, 300, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many comment requests. Please wait a moment." }, { status: 429 }),
       );
@@ -122,7 +126,11 @@ export async function POST(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-comment:${me.id}`, 40, 3600))) {
+    const rl = await checkRateLimit(`community-comment:${me.id}`, 40, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Please pause a bit before replying again." }, { status: 429 }),
       );
@@ -209,7 +217,11 @@ export async function PATCH(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-comment-edit:${me.id}`, 60, 3600))) {
+    const rl = await checkRateLimit(`community-comment-edit:${me.id}`, 60, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many comment updates. Please wait a moment." }, { status: 429 }),
       );
@@ -278,7 +290,11 @@ export async function DELETE(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`community-comment-delete:${me.id}`, 40, 3600))) {
+    const rl = await checkRateLimit(`community-comment-delete:${me.id}`, 40, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many delete requests. Please wait a moment." }, { status: 429 }),
       );

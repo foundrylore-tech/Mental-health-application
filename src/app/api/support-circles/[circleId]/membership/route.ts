@@ -7,7 +7,7 @@ import {
   jsonPrivate,
 } from "@/lib/community/server";
 import { validHandle } from "@/lib/handles";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,11 @@ export async function GET(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-members-read:${me.id}`, 240, 3600))) {
+    const rl = await checkRateLimit(`circle-members-read:${me.id}`, 240, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );
@@ -72,7 +76,11 @@ export async function POST(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-join:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`circle-join:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many membership requests. Please wait a moment." }, { status: 429 }),
       );
@@ -165,7 +173,11 @@ export async function PATCH(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-manage-member:${me.id}`, 60, 3600))) {
+    const rl = await checkRateLimit(`circle-manage-member:${me.id}`, 60, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many membership updates. Please wait a moment." }, { status: 429 }),
       );
@@ -261,7 +273,11 @@ export async function DELETE(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-leave:${me.id}`, 20, 3600))) {
+    const rl = await checkRateLimit(`circle-leave:${me.id}`, 20, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );

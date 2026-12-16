@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { allowRateLimit, requestAddress } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE, requestAddress } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
@@ -23,7 +23,11 @@ export async function POST(request: Request) {
   if (!hasSupabaseConfig()) {
     return jsonNoStore({ message: "Authentication is not configured." }, { status: 503 });
   }
-  if (!(await allowRateLimit(`auth-pwd-update:${requestAddress(request)}`, 10, 900))) {
+  const rl = await checkRateLimit(`auth-pwd-update:${requestAddress(request)}`, 10, 900);
+  if (rl.unavailable) {
+    return jsonNoStore({ message: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+  if (rl.limited) {
     return jsonNoStore({ message: "Too many password reset attempts. Please wait a few minutes." }, { status: 429 });
   }
 

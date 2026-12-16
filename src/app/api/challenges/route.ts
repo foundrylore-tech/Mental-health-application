@@ -11,7 +11,7 @@ import {
   isRecord,
   jsonPrivate,
 } from "@/lib/community/server";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { getDailyChallengeById, isValidChallengeId } from "@/lib/relax/catalog";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 
@@ -31,7 +31,11 @@ export async function GET(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`challenges-read:${me.id}`, 180, 3600))) {
+    const rl = await checkRateLimit(`challenges-read:${me.id}`, 180, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );
@@ -99,7 +103,11 @@ export async function POST(request: Request) {
     const me = await authorizeCommunityUser(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`challenges-complete:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`challenges-complete:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Please pause before recording another completion." }, { status: 429 }),
       );

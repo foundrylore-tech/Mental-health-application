@@ -7,7 +7,7 @@ import {
   jsonPrivate,
 } from "@/lib/community/server";
 import { validHandle } from "@/lib/handles";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { validateCircleInput } from "@/lib/support-circles/constants";
 import { mapCircleDetailRow } from "@/lib/support-circles/server";
@@ -27,7 +27,11 @@ export async function GET(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-detail-read:${me.id}`, 300, 3600))) {
+    const rl = await checkRateLimit(`circle-detail-read:${me.id}`, 300, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many requests. Please wait a moment." }, { status: 429 }),
       );
@@ -66,7 +70,11 @@ export async function PATCH(
       return me.applyCookies(jsonPrivate({ error: "Invalid support circle id." }, { status: 400 }));
     }
 
-    if (!(await allowRateLimit(`circle-settings:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`circle-settings:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(failPrivate(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many circle updates. Please wait a moment." }, { status: 429 }),
       );

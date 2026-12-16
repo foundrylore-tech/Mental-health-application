@@ -35,6 +35,7 @@ const state = vi.hoisted(() => ({
   favorites: [] as StoredFavorite[],
   completions: [] as StoredCompletion[],
   rateLimitAllowed: true,
+  rateLimitStatus: null as null | "allowed" | "limited" | "unavailable",
   throwDbError: false,
   clockMs: Date.parse("2026-12-14T10:00:00.000Z"),
 }));
@@ -45,7 +46,16 @@ function nowIso() {
 }
 
 vi.mock("@/lib/rate-limit", () => ({
-  allowRateLimit: vi.fn(async () => state.rateLimitAllowed),
+  RATE_LIMIT_UNAVAILABLE_MESSAGE: "Service protection check is temporarily unavailable. Please try again shortly.",
+  checkRateLimit: vi.fn(async () => {
+    const status = state.rateLimitStatus ?? (state.rateLimitAllowed ? "allowed" : "limited");
+    return {
+      status,
+      allowed: status === "allowed",
+      limited: status === "limited",
+      unavailable: status === "unavailable",
+    };
+  }),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -265,6 +275,7 @@ beforeEach(() => {
   state.favorites = [];
   state.completions = [];
   state.rateLimitAllowed = true;
+  state.rateLimitStatus = null;
   state.throwDbError = false;
   seedUsers();
 });
@@ -417,6 +428,13 @@ describe("Phase 8 Favorites & Daily Challenges API Security & Behavior Suite", (
     const rlRes = await challengesRoute.GET(makeReq("http://localhost:3000/api/challenges?tz=UTC"));
     expect(rlRes.status).toBe(429);
 
+    state.rateLimitStatus = "unavailable";
+    const rlUnavailableRes = await favoritesRoute.POST(
+      makeReq("http://localhost:3000/api/activities/favorites", "POST", { activityId: "breathing-gentle-4-6" }),
+    );
+    expect(rlUnavailableRes.status).toBe(503);
+
+    state.rateLimitStatus = null;
     state.rateLimitAllowed = true;
     state.throwDbError = true;
     const errRes = await favoritesRoute.GET(makeReq("http://localhost:3000/api/activities/favorites"));

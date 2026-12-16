@@ -24,7 +24,7 @@ Only sanitized structural identifiers (`[health]`, `[account/delete]`, `[rate-li
 | App & RPC Liveness | `GET /api/health` (`Cache-Control: no-store`) | HTTP `200 {"ok":true}` | 2+ consecutive `500`/`503` responses |
 | Worker Edge Exceptions | Cloudflare Workers Logs (`wrangler tail`) | `< 0.1%` 5xx rate | Any spike in unhandled 5xx or Hyperdrive timeout errors |
 | Auth Availability | Supabase Auth logs (`sign-in`, `sign-up`, `auth/callback`) | Normal 2xx/4xx ratio | Elevated 5xx or callback verification failures |
-| Rate-Limit Anomalies | `api_rate_limits` & HTTP `429` counts | Low isolated 429s | Sustained bursts on `/api/auth/sign-in`, `/api/account/delete`, or `/api/community/reports` |
+| Rate-Limit Anomalies | `api_rate_limits` & HTTP `429`/`503` counts | Low isolated 429s, zero 503s | Sustained bursts on `/api/auth/sign-in`, `/api/account/delete`, or `/api/community/reports`, or any `503` rate-limiter outage |
 | Database Health | Supabase Dashboard metrics & connection pool | Stable CPU/connections | Connection exhaustion, failed migration checks |
 
 ---
@@ -32,7 +32,7 @@ Only sanitized structural identifiers (`[health]`, `[account/delete]`, `[rate-li
 ## 3. Operational Severity Levels
 
 - **SEV-1 (Critical):** Suspected sensitive data exposure, auth/RLS bypass, journal encryption key compromise, or total production outage. Response: **Immediate (< 15 min triage)**.
-- **SEV-2 (High):** Account deletion failure, broken login/password reset, Hyperdrive outage causing degraded rate-limiting, or moderation RPC failure. Response: **< 2 hours**.
+- **SEV-2 (High):** Account deletion or export failure (`503`/`500`), broken login/password reset, Hyperdrive/Postgres outage causing fail-closed `503` rejections on rate-limited endpoints, or moderation RPC failure. Response: **< 2 hours**.
 - **SEV-3 (Medium):** Single non-critical route defect, UI regression, or localized rate-limit threshold tuning. Response: **Next business day**.
 
 ---
@@ -46,7 +46,7 @@ Only sanitized structural identifiers (`[health]`, `[account/delete]`, `[rate-li
    4. Assess whether **Sensitive Personal Information** was exposed; if triggered under **NPC Circular No. 16-03**, notify the Philippine National Privacy Commission (`breach@privacy.gov.ph`) and affected users within **72 hours**.
 2. **Authentication Compromise (SEV-1):**
    1. Revoke affected user sessions via Supabase Admin Auth and force password reset.
-   2. Rotate `SUPABASE_SERVICE_ROLE_KEY` / `BETTER_AUTH_SECRET` if server credentials are suspected.
+   2. Rotate `SUPABASE_SERVICE_ROLE_KEY`, `RATE_LIMIT_SECRET`, and any legacy `BETTER_AUTH_SECRET` if server credentials are suspected.
    3. Audit `user_access` roles (`admin`/`moderator`) for unauthorized privilege changes.
 3. **Encryption-Key Compromise (SEV-1):**
    1. Generate a new 32-byte key (`JOURNAL_ENCRYPTION_KEY_VERSION="vNext"`), add previous key into `JOURNAL_ENCRYPTION_KEYS_JSON`, and update Cloudflare Worker secrets immediately.

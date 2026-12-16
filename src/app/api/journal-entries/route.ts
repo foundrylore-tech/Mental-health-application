@@ -8,7 +8,7 @@ import {
   JournalDecryptionError,
   JournalEncryptionConfigError,
 } from "@/lib/crypto/journal-encryption";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
@@ -152,7 +152,11 @@ export async function GET(request: Request) {
     const me = await authorizeOwner(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`journal-read:${me.id}`, 120, 3600))) {
+    const rl = await checkRateLimit(`journal-read:${me.id}`, 120, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(fail(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many journal requests. Please wait a moment." }, { status: 429 }),
       );
@@ -263,7 +267,11 @@ export async function POST(request: Request) {
     const me = await authorizeOwner(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`journal-create:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`journal-create:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(fail(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Please wait before creating another entry." }, { status: 429 }),
       );
@@ -342,7 +350,11 @@ export async function PATCH(request: Request) {
     const me = await authorizeOwner(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`journal-update:${me.id}`, 180, 3600))) {
+    const rl = await checkRateLimit(`journal-update:${me.id}`, 180, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(fail(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many save requests. Please pause for a moment." }, { status: 429 }),
       );
@@ -515,7 +527,11 @@ export async function DELETE(request: Request) {
     const me = await authorizeOwner(request);
     if (!me.ok) return me.error;
 
-    if (!(await allowRateLimit(`journal-delete:${me.id}`, 30, 3600))) {
+    const rl = await checkRateLimit(`journal-delete:${me.id}`, 30, 3600);
+    if (rl.unavailable) {
+      return me.applyCookies(fail(503, RATE_LIMIT_UNAVAILABLE_MESSAGE));
+    }
+    if (rl.limited) {
       return me.applyCookies(
         jsonPrivate({ error: "Too many deletion requests. Please wait a moment." }, { status: 429 }),
       );

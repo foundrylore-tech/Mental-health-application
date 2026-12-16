@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { normalizeHandle, validHandle } from "@/lib/handles";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_UNAVAILABLE_MESSAGE } from "@/lib/rate-limit";
 import { verifySameOrigin } from "@/lib/supabase/origin";
 import { createSupabaseRouteClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
@@ -28,7 +28,11 @@ export async function POST(request: Request) {
       return applyCookies(NextResponse.json({ error: "Verify your email before continuing." }, { status: 401 }));
     }
 
-    if (!(await allowRateLimit(`onboarding:${user.id}`, 8, 3600))) {
+    const rl = await checkRateLimit(`onboarding:${user.id}`, 8, 3600);
+    if (rl.unavailable) {
+      return applyCookies(NextResponse.json({ error: RATE_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 }));
+    }
+    if (rl.limited) {
       return applyCookies(NextResponse.json({ error: "Too many attempts. Please wait before trying again." }, { status: 429 }));
     }
 

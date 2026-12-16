@@ -20,12 +20,22 @@ const state = vi.hoisted(() => ({
   profileByUser: new Map<string, { onboarding_completed: boolean }>(),
   entries: [] as StoredJournal[],
   rateLimitAllowed: true,
+  rateLimitStatus: null as null | "allowed" | "limited" | "unavailable",
   throwDbError: false,
   clockMs: Date.parse("2026-12-13T10:00:00.000Z"),
 }));
 
 vi.mock("@/lib/rate-limit", () => ({
-  allowRateLimit: vi.fn(async () => state.rateLimitAllowed),
+  RATE_LIMIT_UNAVAILABLE_MESSAGE: "Service protection check is temporarily unavailable. Please try again shortly.",
+  checkRateLimit: vi.fn(async () => {
+    const status = state.rateLimitStatus ?? (state.rateLimitAllowed ? "allowed" : "limited");
+    return {
+      status,
+      allowed: status === "allowed",
+      limited: status === "limited",
+      unavailable: status === "unavailable",
+    };
+  }),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -194,6 +204,7 @@ describe("Phase 5 — /api/journal-entries", () => {
     state.profileByUser.clear();
     state.entries = [];
     state.rateLimitAllowed = true;
+    state.rateLimitStatus = null;
     state.throwDbError = false;
     state.clockMs = Date.parse("2026-12-13T10:00:00.000Z");
   });
@@ -512,6 +523,16 @@ describe("Phase 5 — /api/journal-entries", () => {
     );
     expect(rateLimited.status).toBe(429);
 
+    state.rateLimitStatus = "unavailable";
+    const rateUnavailable = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({ content: "Unavailable rate limiter" }),
+      }),
+    );
+    expect(rateUnavailable.status).toBe(503);
+
+    state.rateLimitStatus = null;
     state.rateLimitAllowed = true;
     state.throwDbError = true;
     const dbErr = await POST(

@@ -15,12 +15,22 @@ const state = vi.hoisted(() => ({
   profileByUser: new Map<string, { onboarding_completed: boolean }>(),
   entries: [] as StoredMood[],
   rateLimitAllowed: true,
+  rateLimitStatus: null as null | "allowed" | "limited" | "unavailable",
   throwDbError: false,
   idSeq: 1,
 }));
 
 vi.mock("@/lib/rate-limit", () => ({
-  allowRateLimit: vi.fn(async () => state.rateLimitAllowed),
+  RATE_LIMIT_UNAVAILABLE_MESSAGE: "Service protection check is temporarily unavailable. Please try again shortly.",
+  checkRateLimit: vi.fn(async () => {
+    const status = state.rateLimitStatus ?? (state.rateLimitAllowed ? "allowed" : "limited");
+    return {
+      status,
+      allowed: status === "allowed",
+      limited: status === "limited",
+      unavailable: status === "unavailable",
+    };
+  }),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -166,6 +176,7 @@ describe("Phase 4 (Supabase RLS) — /api/mood-entries", () => {
     state.profileByUser.clear();
     state.entries = [];
     state.rateLimitAllowed = true;
+    state.rateLimitStatus = null;
     state.throwDbError = false;
     state.idSeq = 1;
   });
@@ -263,6 +274,10 @@ describe("Phase 4 (Supabase RLS) — /api/mood-entries", () => {
     state.rateLimitAllowed = false;
     expect((await POST(new Request("http://localhost:3000/api/mood-entries", { method: "POST", body: JSON.stringify({ mood: "good" }) }))).status).toBe(429);
 
+    state.rateLimitStatus = "unavailable";
+    expect((await POST(new Request("http://localhost:3000/api/mood-entries", { method: "POST", body: JSON.stringify({ mood: "good" }) }))).status).toBe(503);
+
+    state.rateLimitStatus = null;
     state.rateLimitAllowed = true;
     state.throwDbError = true;
     const dbErr = await POST(new Request("http://localhost:3000/api/mood-entries", { method: "POST", body: JSON.stringify({ mood: "good" }) }));

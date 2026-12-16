@@ -13,10 +13,20 @@ const state = vi.hoisted(() => ({
   signUpCalls: [] as Array<Record<string, unknown>>,
   forgotCalls: [] as Array<Record<string, unknown>>,
   rateLimitAllowed: true,
+  rateLimitStatus: null as null | "allowed" | "limited" | "unavailable",
 }));
 
 vi.mock("@/lib/rate-limit", () => ({
-  allowRateLimit: vi.fn(async () => state.rateLimitAllowed),
+  RATE_LIMIT_UNAVAILABLE_MESSAGE: "Service protection check is temporarily unavailable. Please try again shortly.",
+  checkRateLimit: vi.fn(async () => {
+    const status = state.rateLimitStatus ?? (state.rateLimitAllowed ? "allowed" : "limited");
+    return {
+      status,
+      allowed: status === "allowed",
+      limited: status === "limited",
+      unavailable: status === "unavailable",
+    };
+  }),
   requestAddress: vi.fn(() => "127.0.0.1"),
 }));
 
@@ -95,6 +105,7 @@ describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () 
     state.signUpCalls = [];
     state.forgotCalls = [];
     state.rateLimitAllowed = true;
+    state.rateLimitStatus = null;
     vi.unstubAllEnvs();
   });
 
@@ -167,7 +178,18 @@ describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () 
     });
   });
 
-  it("fails safely with 503 when Supabase secrets are missing", async () => {
+  it("fails safely with 503 when Supabase secrets or rate-limit backend are missing", async () => {
+    vi.stubEnv("AUTH_SIGNUP_ENABLED", "true");
+    state.rateLimitStatus = "unavailable";
+    const rlUnavailable = await signUpPost(
+      new Request("http://localhost:3000/api/auth/sign-up", {
+        method: "POST",
+        body: JSON.stringify({ email: "a@example.com", password: "longpassword123", age18: true }),
+      }),
+    );
+    expect(rlUnavailable.status).toBe(503);
+
+    state.rateLimitStatus = null;
     state.hasConfig = false;
     const res = await signUpPost(
       new Request("http://localhost:3000/api/auth/sign-up", {

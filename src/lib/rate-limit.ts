@@ -1,12 +1,52 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb, hasDatabaseConfig } from "@/db";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 
+export type RateLimitStatus = "allowed" | "limited" | "unavailable";
+
+export type RateLimitResult = {
+  status: RateLimitStatus;
+  allowed: boolean;
+  limited: boolean;
+  unavailable: boolean;
+};
+
+export const RATE_LIMIT_UNAVAILABLE_MESSAGE =
+  "Service protection check is temporarily unavailable. Please try again shortly.";
+
 const memoryWindows = new Map<string, { count: number; startedAt: number }>();
 const MAX_MEMORY_KEYS = 5000;
 
-function allowMemoryRateLimit(digest: string, max: number, windowSeconds: number): boolean {
+function makeResult(status: RateLimitStatus): RateLimitResult {
+  return {
+    status,
+    allowed: status === "allowed",
+    limited: status === "limited",
+    unavailable: status === "unavailable",
+  };
+}
+
+export function isProductionRateLimitRuntime(): boolean {
+  const env = getRuntimeEnv("NODE_ENV") ?? process.env.NODE_ENV;
+  return env === "production";
+}
+
+function resolveRateLimitSecret(): string | null {
+  const candidate =
+    getRuntimeEnv("RATE_LIMIT_SECRET") ||
+    getRuntimeEnv("JOURNAL_ENCRYPTION_KEY") ||
+    getRuntimeEnv("BETTER_AUTH_SECRET") ||
+    getRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY");
+
+  if (typeof candidate === "string" && candidate.trim().length > 0) {
+    return candidate.trim();
+  }
+
+  return isProductionRateLimitRuntime() ? null : "kalma-nonprod-local-dev-rate-limit-key";
+}
+
+function checkMemoryRateLimit(digest: string, max: number, windowSeconds: number): RateLimitResult {
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
   const existing = memoryWindows.get(digest);
@@ -15,23 +55,50 @@ function allowMemoryRateLimit(digest: string, max: number, windowSeconds: number
       memoryWindows.clear();
     }
     memoryWindows.set(digest, { count: 1, startedAt: now });
-    return true;
+    return makeResult(1 <= max ? "allowed" : "limited");
   }
   existing.count += 1;
-  return existing.count <= max;
+  return makeResult(existing.count <= max ? "allowed" : "limited");
 }
 
-/** Fixed-window rate limiter; uses Postgres when DATABASE_URL/Hyperdrive is bound, or bounded memory store otherwise. Never stores raw IPs. */
-export async function allowRateLimit(key: string, max: number, windowSeconds: number): Promise<boolean> {
-  const salt =
-    getRuntimeEnv("JOURNAL_ENCRYPTION_KEY") ||
-    getRuntimeEnv("BETTER_AUTH_SECRET") ||
-    getRuntimeEnv("SUPABASE_ANON_KEY") ||
-    "kalma-rate-limit";
-  const digest = createHash("sha256").update(`${salt}:${key}`).digest("hex");
+export function clearNonProdRateLimitMemory() {
+  memoryWindows.clear();
+}
 
-  if (!hasDatabaseConfig()) {
-    return allowMemoryRateLimit(digest, max, windowSeconds);
+/**
+ * Fixed-window rate limiter backed by Postgres (`public.api_rate_limits` via Hyperdrive / DATABASE_URL).
+ * Fails closed (`status: "unavailable"`) in production whenever the durable backend or HMAC secret is missing/unavailable.
+ * Bounded in-memory rate limiting is used ONLY outside production (`NODE_ENV !== "production"`).
+ * Never stores raw IP addresses or logs secrets/identifiers.
+ */
+export async function checkRateLimit(key: string, max: number, windowSeconds: number): Promise<RateLimitResult> {
+  const isProd = isProductionRateLimitRuntime();
+  const secret = resolveRateLimitSecret();
+
+  if (!secret) {
+    console.warn("[rate-limit] HMAC secret missing in production; failing closed.");
+    return makeResult("unavailable");
+  }
+
+  const digest = createHmac("sha256", secret).update(`kalma-rate-limit:v1:${key}`).digest("hex");
+
+  let dbConfigured = false;
+  try {
+    dbConfigured = hasDatabaseConfig();
+  } catch (error) {
+    console.warn(
+      "[rate-limit] durable config check failed:",
+      error instanceof Error ? error.message : "config error",
+    );
+    return isProd ? makeResult("unavailable") : checkMemoryRateLimit(digest, max, windowSeconds);
+  }
+
+  if (!dbConfigured) {
+    if (isProd) {
+      console.warn("[rate-limit] durable Postgres store unconfigured in production; failing closed.");
+      return makeResult("unavailable");
+    }
+    return checkMemoryRateLimit(digest, max, windowSeconds);
   }
 
   try {
@@ -42,12 +109,31 @@ export async function allowRateLimit(key: string, max: number, windowSeconds: nu
     if (Math.random() < 0.02) {
       void db.execute(sql`DELETE FROM api_rate_limits WHERE window_started <= now() - interval '24 hours'`).catch(() => {});
     }
-    const rows = result as unknown as { rows?: Array<{ hit_count: number }> };
-    const count = rows.rows?.[0]?.hit_count;
-    return typeof count === "number" && count <= max;
+
+    const rows = result as unknown as { rows?: Array<{ hit_count?: unknown }> };
+    const rawCount = rows?.rows?.[0]?.hit_count;
+    const parsedCount =
+      typeof rawCount === "number"
+        ? rawCount
+        : typeof rawCount === "string" && rawCount.trim().length > 0
+          ? Number(rawCount)
+          : NaN;
+
+    if (!Number.isFinite(parsedCount) || parsedCount < 1) {
+      console.warn("[rate-limit] durable store returned invalid counter row.");
+      return isProd ? makeResult("unavailable") : checkMemoryRateLimit(digest, max, windowSeconds);
+    }
+
+    return makeResult(parsedCount <= max ? "allowed" : "limited");
   } catch (error) {
-    console.warn("[rate-limit] falling back to memory store:", error instanceof Error ? error.message : "db error");
-    return allowMemoryRateLimit(digest, max, windowSeconds);
+    console.warn(
+      "[rate-limit] durable query error:",
+      error instanceof Error ? error.message : "db error",
+    );
+    if (isProd) {
+      return makeResult("unavailable");
+    }
+    return checkMemoryRateLimit(digest, max, windowSeconds);
   }
 }
 
