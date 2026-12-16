@@ -10,9 +10,9 @@
   - Implemented RA 10173 self-service export (`GET /api/account/export`, `5/hr`, server-side AES-256-GCM journal decryption, zero ciphertexts/keys/other-user UUIDs, exact SQL column mapping with service-role admin scoping on column-restricted social tables + feed fallback) and self-service deletion (`POST /api/account/delete`, same-origin CSRF check, `3/hr`, password reauthentication, `"DELETE MY ACCOUNT"` + checkbox confirmation, fail-closed `503` when `SUPABASE_SERVICE_ROLE_KEY` unset, `auth.admin.deleteUser`, session sign-out, `/sign-in?deleted=1`).
   - Replaced all 6 user-facing dead links pointing to dev-only `/preview/home`, upgraded interactive button touch targets to `>= 44px`, fixed `PatternPuzzleGame` semantic role/tile labels, improved `DigitalColoring` keyboard focus stroke, and re-verified Philippine `911` & NCMH `1553` hotlines (`2026-12-15`).
   - Added non-deploying CI security & quality workflow (`.github/workflows/ci.yml`), `tests/phase9-pure.node.ts`, and `src/app/api/account/account.test.ts`.
-- **Remaining Launch Blockers (Not Auto-Changed):**
-  - `wrangler.jsonc` line 22 currently contains `"AUTH_SIGNUP_ENABLED": "true"` (protected by `AGENTS.md` Rule 2 — operator must set `"false"` until launch gates clear).
-  - Provisioning `SUPABASE_SERVICE_ROLE_KEY`, confirming paid Supabase backup/PITR + running staging restore drill, executing live two-user staging PostgREST/RLS + `TEST 1–8` SQL checks, scanning Git repository history for secrets (`.git` absent locally), and obtaining external PH legal/DPO sign-off remain mandatory before launch.
+- **Remaining Launch Gates:**
+  - Keep `"AUTH_SIGNUP_ENABLED": "false"` in `wrangler.jsonc` (now updated by the owner) and confirm Cloudflare Dashboard settings match until launch gates clear.
+  - Provisioning `SUPABASE_SERVICE_ROLE_KEY`, confirming off-site vault custody for `JOURNAL_ENCRYPTION_KEY`, creating & verifying an encrypted off-site manual `supabase db dump` backup + passing the 8-step staging restore & decryption rehearsal (Supabase-managed daily backups/PITR are `Not available on current Free plan — accepted plan limitation`), executing live two-user staging PostgREST/RLS + `TEST 1–8` SQL checks, scanning Git repository history for secrets (`.git` absent locally), and obtaining external PH legal/DPO sign-off remain mandatory before public launch.
 
 ## PoC Verification
 

@@ -27,7 +27,7 @@ Triggered on every `pull_request` and `push` to `main` with least-privilege `per
 
 - Never reuse local/staging `SUPABASE_SERVICE_ROLE_KEY`, `JOURNAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, or `RESEND_API_KEY` values in production.
 - Never prefix server secrets with `NEXT_PUBLIC_*`. Only `NEXT_PUBLIC_SITE_URL` (and public Supabase URL/anon config when explicitly public) belong in client-readable vars.
-- `.gitignore` excludes `.env`, `.env.local`, `.next`, `.open-next`, `.wrangler`, `.dev.vars*`, `*.tsbuildinfo`.
+- `.gitignore` excludes `.env`, `.env.local`, `.next`, `.open-next`, `.wrangler`, `.dev.vars*`, `*.tsbuildinfo`, `/backups/`, `roles.sql`, `schema.sql`, `data.sql`, and encrypted dump artifacts (`*.dump`, `*.sql.gz`, `*.sql.age`, `*.sql.gpg`, `*.tar.gz.{age,gpg}`) without masking SQL migration files in `docs/` or `drizzle/`.
 
 ---
 
@@ -41,7 +41,7 @@ Triggered on every `pull_request` and `push` to `main` with least-privilege `per
 | `JOURNAL_ENCRYPTION_KEY` | **Cloudflare Secret** | **Yes (Critical)** | Exactly 32 bytes (64 hex or 44 base64 chars); distinct per env |
 | `JOURNAL_ENCRYPTION_KEY_VERSION` | Cloudflare Env / Var | No | Default `v1`; align with key vault |
 | `JOURNAL_ENCRYPTION_KEYS_JSON` | **Cloudflare Secret** | **Yes** | Optional JSON keyring for historical key versions during rotation |
-| `AUTH_SIGNUP_ENABLED` | `wrangler.jsonc` `vars` | No | **LAUNCH BLOCKER:** `wrangler.jsonc` line 22 currently contains `"true"`. Set to `"false"` before deployment until all release gates pass (`wrangler.jsonc` was left untouched per `AGENTS.md` Rule 2) |
+| `AUTH_SIGNUP_ENABLED` | `wrangler.jsonc` `vars` | No | Currently `"false"` in `wrangler.jsonc` line 22 (intentionally closed by owner). Keep `"false"` and ensure Cloudflare Dashboard vars match until all release gates (including manual backup & staging restore verification) pass |
 | `NEXT_PUBLIC_SITE_URL` | `wrangler.jsonc` `vars` | No | `https://mental-health-application.kcom.workers.dev` |
 | `EMAIL_FROM` / `RESEND_API_KEY` | `wrangler.jsonc` / Secret | Secret (`RESEND_API_KEY`) | Verify sending domain before production emails |
 | `HYPERDRIVE` (`7b229...`) | `wrangler.jsonc` `hyperdrive` | Binding | Ensure `public.api_rate_limits` table exists in target Postgres |

@@ -90,10 +90,10 @@ Twelve concrete security and privacy hardening findings were identified during P
 - **Validation Result:** Structural checks 1–6 verified `PASS` in Supabase dashboard screenshot (`2026-12-15`); transactional rollback suite requires staging re-verification (**Pending Staging Execution**).
 
 ### F-10: Production Registration Gate (`AUTH_SIGNUP_ENABLED`)
-- **Severity:** High (Launch Blocker)
-- **Affected Component:** `wrangler.jsonc` line 22 (`"AUTH_SIGNUP_ENABLED": "true"`)
-- **Evidence:** `wrangler.jsonc` currently enables signup (`"true"`), whereas launch gates (legal DPO/counsel review, staging RLS tests, `SUPABASE_SERVICE_ROLE_KEY` setup) are not yet signed off. Because `wrangler.jsonc` is a protected file under `AGENTS.md` Rule 2, it was **not** modified automatically.
-- **Recommended Action:** Operator must set `"AUTH_SIGNUP_ENABLED": "false"` in `wrangler.jsonc` (or Cloudflare Dashboard vars) until all pre-launch gates are approved.
+- **Severity:** Informational / Verified Closed (Pre-Launch Hold)
+- **Affected Component:** `wrangler.jsonc` line 22 (`"AUTH_SIGNUP_ENABLED": "false"`)
+- **Evidence:** Prior to Phase 9.1, `wrangler.jsonc` enabled signup (`"true"`). The owner subsequently updated line 22 to `"AUTH_SIGNUP_ENABLED": "false"`, matching `src/app/api/auth/sign-up/route.ts`'s fail-closed registration guard.
+- **Recommended Action:** Keep `"AUTH_SIGNUP_ENABLED": "false"` in `wrangler.jsonc` and confirm Cloudflare Dashboard environment variables match `"false"` until legal/DPO review, backup/restore rehearsal, `SUPABASE_SERVICE_ROLE_KEY`, and staging RLS checks pass.
 
 ### F-11: Dependency Vulnerability Check (`bun audit`)
 - **Severity:** Moderate (Dev/Build Tooling Only)

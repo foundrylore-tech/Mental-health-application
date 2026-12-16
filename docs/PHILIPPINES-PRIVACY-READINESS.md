@@ -60,7 +60,7 @@ Registration and onboarding include an adult self-attestation (`age_18_plus` rec
      - **Deleted immediately:** `profiles`, `user_access`, `user_consents`, `mood_entries`, `journal_entries`, `community_posts`, `community_comments`, `community_reactions`, `user_blocks`, `community_reports`, `account_warnings` (recipient), `support_circle_memberships`, `support_circle_invitations`, `support_circle_posts`, `support_circle_comments`, `support_circle_reports`, `support_circle_notifications`, `user_activity_favorites`, `daily_challenge_completions`.
      - **Owned Support Circles (`support_circles`):** Automatically transferred via `validate_support_circle_write()` to the longest-standing active non-suspended moderator, or else oldest active non-suspended member, or archived (`owner_id = NULL`, `archived_at = now()`) if empty.
      - **Audit Records (`moderation_actions`, `support_circle_actions`, `account_warnings.issued_by`):** Preserved for platform integrity with actor UUIDs set to `NULL` (`ON DELETE SET NULL`).
-   - **Honest Backup Disclosure:** Active records delete immediately from the primary database; immutable point-in-time/daily database backups retain encrypted snapshots until natural backup expiration (see `docs/BACKUP-AND-DISASTER-RECOVERY.md`).
+   - **Honest Backup Disclosure:** Active records delete immediately from the primary database; any previously created encrypted off-site manual `supabase db dump` archives (or managed daily/PITR snapshots if later upgraded to a paid plan) retain historical records until purged/expired under the documented retention schedule (see `docs/BACKUP-AND-DISASTER-RECOVERY.md`).
 
 ---
 

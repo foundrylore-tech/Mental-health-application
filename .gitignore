@@ -7,3 +7,15 @@ node_modules
 .dev.vars*
 !.dev.vars.example
 *.tsbuildinfo
+/backups/
+backups/
+roles.sql
+schema.sql
+data.sql
+*.dump
+*.sql.gz
+*.sql.age
+*.sql.gpg
+*.tar.gz.age
+*.tar.gz.gpg
+
