@@ -473,8 +473,16 @@ export async function GET(request: Request) {
     ]);
 
     const blockedUserIds = [...new Set(blockRows.map((row) => row.blocked_id))];
-    const blockedHandleByUserId = new Map<string, string>();
-    for (const batch of chunkArray(blockedUserIds)) {
+    const userTargetIds = [
+      ...new Set(
+        reportRows
+          .filter((r) => r.target_type === "user" && typeof r.target_id === "string" && r.target_id.length > 0)
+          .map((r) => r.target_id),
+      ),
+    ];
+    const profileLookupUserIds = [...new Set([...blockedUserIds, ...userTargetIds])];
+    const profileHandleByUserId = new Map<string, string>();
+    for (const batch of chunkArray(profileLookupUserIds)) {
       const { data, error } = await adminSupabase
         .from("profiles")
         .select("user_id, handle, onboarding_completed")
@@ -484,15 +492,17 @@ export async function GET(request: Request) {
         throw new ExportRouteError(
           500,
           "Unable to assemble a complete personal data export right now.",
-          "blocked member handle lookup failed",
+          "member profile handle lookup failed",
         );
       }
 
       for (const row of data as ProfileLookupRow[]) {
         const handle = row.onboarding_completed === false ? "kalma_member" : row.handle || "kalma_member";
-        blockedHandleByUserId.set(row.user_id, handle);
+        profileHandleByUserId.set(row.user_id, handle);
       }
     }
+
+    const blockedHandleByUserId = profileHandleByUserId;
 
     const circleIds = [
       ...new Set([
@@ -624,15 +634,21 @@ export async function GET(request: Request) {
           createdAt: r.created_at,
         })),
         blockedMemberHandles: blockRows.map((b) => blockedHandleByUserId.get(b.blocked_id) ?? "kalma_member"),
-        reportsSubmitted: reportRows.map((r) => ({
-          id: r.id,
-          targetType: r.target_type,
-          targetId: r.target_id,
-          reason: r.reason,
-          status: r.status,
-          createdAt: r.created_at,
-          reviewedAt: r.reviewed_at ?? null,
-        })),
+        reportsSubmitted: reportRows.map((r) => {
+          const isUserTarget = r.target_type === "user";
+          const targetHandle = isUserTarget
+            ? (profileHandleByUserId.get(r.target_id) ?? "kalma_member")
+            : undefined;
+          return {
+            id: r.id,
+            targetType: r.target_type,
+            ...(isUserTarget ? { targetHandle } : { targetId: r.target_id }),
+            reason: r.reason,
+            status: r.status,
+            createdAt: r.created_at,
+            reviewedAt: r.reviewed_at ?? null,
+          };
+        }),
         accountWarnings: warningRows.map((w) => ({
           id: w.id,
           targetType: w.target_type,

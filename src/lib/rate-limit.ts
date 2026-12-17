@@ -85,11 +85,8 @@ export async function checkRateLimit(key: string, max: number, windowSeconds: nu
   let dbConfigured = false;
   try {
     dbConfigured = hasDatabaseConfig();
-  } catch (error) {
-    console.warn(
-      "[rate-limit] durable config check failed:",
-      error instanceof Error ? error.message : "config error",
-    );
+  } catch (_error) {
+    console.warn("[rate-limit] durable config check failed; failing closed.");
     return isProd ? makeResult("unavailable") : checkMemoryRateLimit(digest, max, windowSeconds);
   }
 
@@ -125,11 +122,8 @@ export async function checkRateLimit(key: string, max: number, windowSeconds: nu
     }
 
     return makeResult(parsedCount <= max ? "allowed" : "limited");
-  } catch (error) {
-    console.warn(
-      "[rate-limit] durable query error:",
-      error instanceof Error ? error.message : "db error",
-    );
+  } catch (_error) {
+    console.warn("[rate-limit] durable query error; failing closed.");
     if (isProd) {
       return makeResult("unavailable");
     }

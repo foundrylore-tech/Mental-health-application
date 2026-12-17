@@ -125,7 +125,8 @@ export type PersonalDataExportInput = {
     reportsSubmitted: Array<{
       id: string;
       targetType: string;
-      targetId: string;
+      targetId?: string;
+      targetHandle?: string | null;
       reason: string;
       status: string;
       createdAt: string;
@@ -233,7 +234,7 @@ export function buildPersonalDataExport(input: PersonalDataExportInput) {
       totalItems,
     },
     legalNotice:
-      "Prepared for personal review and data portability under the Philippine Data Privacy Act (RA 10173). Private journal entries are decrypted server-side into plain text for this export and never include internal encryption ciphertexts, keys, or other members' internal account UUIDs.",
+      "Prepared for personal review and data portability under the Philippine Data Privacy Act (RA 10173). Private journal entries are decrypted server-side into plain text for this export and never include internal encryption ciphertexts, keys, or other members' internal account UUIDs (user-target community reports reference public handles instead of internal account IDs).",
     account: input.account,
     consents: input.consents,
     moodEntries: input.moodEntries,

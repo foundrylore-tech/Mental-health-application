@@ -345,7 +345,7 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
 
   it("paginates collections beyond one page deterministically, isolates across users, strips secrets/UUIDs, and emits accurate manifest", async () => {
     seedUser("u1");
-    seedUser("u2", "other@example.com");
+    seedUser("u99", "other@example.com");
     state.user = { id: "u1", email: "calm@example.com", email_confirmed_at: "2026-12-01T00:00:00Z" };
 
     const encrypted = await encryptJournalEntryPayload({
@@ -354,8 +354,8 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
       payload: { title: "Morning note", content: "Steadier today." },
     });
     const otherEncrypted = await encryptJournalEntryPayload({
-      userId: "u2",
-      entryId: "j-u2",
+      userId: "u99",
+      entryId: "j-u99",
       payload: { title: "Other user secret", content: "Must never leak to u1" },
     });
 
@@ -371,8 +371,8 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
         updated_at: "2026-12-10T01:00:00Z",
       },
       {
-        id: "j-u2",
-        user_id: "u2",
+        id: "j-u99",
+        user_id: "u99",
         ciphertext: otherEncrypted.ciphertext,
         iv: otherEncrypted.iv,
         auth_tag: otherEncrypted.authTag,
@@ -394,15 +394,15 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
     }
     // Other user's data across multiple tables — must remain strictly excluded
     state.tables.mood_entries.push({
-      id: "m-u2-secret",
-      user_id: "u2",
+      id: "m-u99-secret",
+      user_id: "u99",
       mood: "great",
       created_at: "2026-12-11T00:00:00Z",
       updated_at: "2026-12-11T00:00:00Z",
     });
     state.tables.community_posts.push({
-      id: "cp-u2",
-      author_id: "u2",
+      id: "cp-u99",
+      author_id: "u99",
       topic: "general-support",
       post_type: "discussion",
       content: "Other user private post",
@@ -413,7 +413,29 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
       deleted_at: null,
     });
 
-    state.tables.user_blocks.push({ id: "b1", blocker_id: "u1", blocked_id: "u2", created_at: "2026-12-05T00:00:00Z" });
+    state.tables.user_blocks.push({ id: "b1", blocker_id: "u1", blocked_id: "u99", created_at: "2026-12-05T00:00:00Z" });
+    state.tables.community_reports.push(
+      {
+        id: "rep-user",
+        reporter_id: "u1",
+        target_type: "user",
+        target_id: "u99",
+        reason: "harassment",
+        status: "pending",
+        created_at: "2026-12-06T01:00:00Z",
+        reviewed_at: null,
+      },
+      {
+        id: "rep-post",
+        reporter_id: "u1",
+        target_type: "post",
+        target_id: "cp-u99-target",
+        reason: "spam",
+        status: "pending",
+        created_at: "2026-12-06T02:00:00Z",
+        reviewed_at: null,
+      },
+    );
     state.tables.account_warnings.push({
       id: "w1",
       user_id: "u1",
@@ -471,7 +493,20 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
       account: { handle: string; email: string };
       moodEntries: Array<{ id: string }>;
       journalEntries: Array<{ id: string; title: string; content: string; decryptionStatus: string }>;
-      communityActivity: { blockedMemberHandles: string[]; accountWarnings: Array<{ id: string }> };
+      communityActivity: {
+        blockedMemberHandles: string[];
+        reportsSubmitted: Array<{
+          id: string;
+          targetType: string;
+          targetId?: string;
+          targetHandle?: string | null;
+          reason: string;
+          status: string;
+          createdAt: string;
+          reviewedAt: string | null;
+        }>;
+        accountWarnings: Array<{ id: string }>;
+      };
       supportCirclesActivity: {
         memberships: Array<{ name: string }>;
         invitationsReceived: Array<{ circleName: string }>;
@@ -498,6 +533,27 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
       },
     ]);
     expect(parsed.communityActivity.blockedMemberHandles).toEqual(["other_peer"]);
+    expect(parsed.communityActivity.reportsSubmitted).toEqual([
+      {
+        id: "rep-post",
+        targetType: "post",
+        targetId: "cp-u99-target",
+        reason: "spam",
+        status: "pending",
+        createdAt: "2026-12-06T02:00:00Z",
+        reviewedAt: null,
+      },
+      {
+        id: "rep-user",
+        targetType: "user",
+        targetHandle: "other_peer",
+        reason: "harassment",
+        status: "pending",
+        createdAt: "2026-12-06T01:00:00Z",
+        reviewedAt: null,
+      },
+    ]);
+    expect(text).not.toContain("u2");
     expect(parsed.supportCirclesActivity.memberships[0]?.name).toBe("Quiet Circle");
     expect(parsed.supportCirclesActivity.invitationsReceived[0]?.circleName).toBe("Quiet Circle");
   });

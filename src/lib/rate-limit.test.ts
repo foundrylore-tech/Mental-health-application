@@ -139,11 +139,13 @@ describe("Phase 9.2 — Fail-closed durable rate limiter", () => {
     const badRow = await checkRateLimit("auth-signin:203.0.113.10", 5, 300);
     expect(badRow.unavailable).toBe(true);
 
-    // Logs must never expose raw IP addresses or secrets
+    // Logs must never expose raw IP addresses, secrets, or internal DB exception messages/canaries
     const logged = warnSpy.mock.calls.flat().join(" ");
     expect(logged).not.toContain("203.0.113.10");
     expect(logged).not.toContain("super-secret-rate-limit-hmac-key");
     expect(logged).not.toContain("public-anon-key-must-not-be-used");
+    expect(logged).not.toContain("pg-internal.secret.local");
+    expect(logged).not.toContain("Hyperdrive binding unavailable");
   });
 
   it("hashes identifiers with HMAC-SHA256 without storing raw IPs or secrets, and fails closed in /api/auth/sign-in with 503", async () => {
