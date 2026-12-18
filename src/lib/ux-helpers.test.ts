@@ -6,7 +6,7 @@ describe("http-error helpers", () => {
   it("maps 401, 429, 503, and 5xx responses into calm user-facing messages", () => {
     expect(mapHttpErrorMessage(401, "Fallback")).toContain("session ended");
     expect(mapHttpErrorMessage(429, "Fallback")).toContain("pause a moment");
-    expect(mapHttpErrorMessage(503, "Fallback", "Registration is paused.")).toBe("Registration is paused.");
+    expect(mapHttpErrorMessage(503, "Fallback", "internal-db-host")).toBe("This service is temporarily paused right now. Please try again shortly.");
     expect(mapHttpErrorMessage(500, "Fallback", "Internal stack trace")).toContain("Something went wrong on our side");
     expect(mapHttpErrorMessage(400, "Fallback", "Please pick a valid option.")).toBe("Please pick a valid option.");
     expect(mapHttpErrorMessage(400, "Fallback")).toBe("Fallback");

@@ -7,7 +7,7 @@ import { isActive, isBottomNavItemActive, moreNav } from "../src/lib/navigation"
 test("mapHttpErrorMessage and getResponseErrorMessage return calm non-technical copy", () => {
   assert.match(mapHttpErrorMessage(401, "Try again"), /session ended/i);
   assert.match(mapHttpErrorMessage(429, "Try again"), /pause a moment/i);
-  assert.equal(mapHttpErrorMessage(503, "Try again", "Signups are disabled."), "Signups are disabled.");
+  assert.equal(mapHttpErrorMessage(503, "Try again", "internal-db-host"), "This service is temporarily paused right now. Please try again shortly.");
   assert.match(mapHttpErrorMessage(502, "Try again", "Raw DB error"), /something went wrong on our side/i);
   assert.equal(getResponseErrorMessage({ status: 400 }, { error: "Invalid entry" }, "Fallback"), "Invalid entry");
 });

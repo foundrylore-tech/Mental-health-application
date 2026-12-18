@@ -102,6 +102,9 @@ export function createJournalAutosaveController(options: {
   let inFlight = false;
   let queuedFlush = false;
   let disposed = false;
+  // POST creates a fresh ID. A lost response does not prove the insert failed.
+  let createUnconfirmed = false;
+  const uncertain = "We couldn't confirm the save. Check your journal in another tab before retrying to avoid a duplicate.";
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let autoRetriedForRevision = -1;
@@ -143,7 +146,7 @@ export function createJournalAutosaveController(options: {
 
   async function runSave(isManual: boolean): Promise<boolean> {
     if (disposed) return false;
-    if (state.status === "conflict") return false;
+    if (state.status === "conflict" || (createUnconfirmed && !isManual)) return false;
 
     if (!hasMeaningfulContent(state.content)) {
       if (isManual) {
@@ -215,6 +218,7 @@ export function createJournalAutosaveController(options: {
     inFlight = false;
 
     if (result.kind === "ok") {
+      createUnconfirmed = false;
       const isNew = targetEntryId === null;
       const hasNewerEdits = currentRevision !== targetRevision;
 
@@ -253,6 +257,15 @@ export function createJournalAutosaveController(options: {
       return false;
     }
 
+    if (targetEntryId === null && result.retryable) createUnconfirmed = true;
+    if (createUnconfirmed) {
+      clearTimers();
+      queuedFlush = false;
+      state = { ...state, status: "error", dirty: true, errorMessage: uncertain };
+      emit();
+      return false;
+    }
+
     state = {
       ...state,
       status: "error",
@@ -285,6 +298,8 @@ export function createJournalAutosaveController(options: {
     },
 
     subscribe(listener) {
+      // React Strict Mode runs effect cleanup and setup again on mount.
+      disposed = false;
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
@@ -292,6 +307,7 @@ export function createJournalAutosaveController(options: {
     },
 
     loadEntry(entry) {
+      createUnconfirmed = false;
       clearTimers();
       sessionVersion += 1;
       inFlight = false;
@@ -357,6 +373,9 @@ export function createJournalAutosaveController(options: {
                 ? "unsaved"
                 : "needs-content",
       };
+      if (createUnconfirmed && meaningful && !inFlight) {
+        state = { ...state, status: "error", errorMessage: uncertain };
+      }
       emit();
 
       if (state.status === "unsaved") {
@@ -415,6 +434,9 @@ export function createJournalAutosaveController(options: {
 
     dispose() {
       disposed = true;
+      sessionVersion += 1;
+      inFlight = false;
+      queuedFlush = false;
       clearTimers();
       listeners.clear();
     },
