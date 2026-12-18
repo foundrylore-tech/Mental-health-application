@@ -325,6 +325,9 @@ vi.mock("@/lib/supabase/server", () => ({
           if (actionType === "mark_under_review") {
             const r = state.reports.find((x) => x.id === (reportId ?? targetId));
             if (!r) return { data: null, error: { message: "Report not found" } };
+            if (r.status !== "pending" && r.status !== "under_review") {
+              return { data: null, error: { message: "Report already closed" } };
+            }
             r.status = "under_review";
             r.reviewed_at = nowIso();
             r.reviewed_by = viewerId;
@@ -332,23 +335,47 @@ vi.mock("@/lib/supabase/server", () => ({
           } else if (actionType === "dismiss_report") {
             const r = state.reports.find((x) => x.id === (reportId ?? targetId));
             if (!r) return { data: null, error: { message: "Report not found" } };
+            if (r.status !== "pending" && r.status !== "under_review") {
+              return { data: null, error: { message: "Report already closed" } };
+            }
             r.status = "dismissed";
             r.reviewed_at = nowIso();
             r.reviewed_by = viewerId;
             nextReportStatus = "dismissed";
           } else if (actionType === "hide_post") {
+            if (reportId) {
+              const r = state.reports.find((x) => x.id === reportId);
+              if (!r) return { data: null, error: { message: "Report not found" } };
+              if (r.status !== "pending" && r.status !== "under_review") {
+                return { data: null, error: { message: "Report already closed" } };
+              }
+            }
             const p = state.posts.find((x) => x.id === targetId && !x.deleted_at);
             if (!p) return { data: null, error: { message: "Post not found" } };
             p.status = "hidden";
             p.updated_at = nowIso();
             nextReportStatus = "actioned";
           } else if (actionType === "hide_comment") {
+            if (reportId) {
+              const r = state.reports.find((x) => x.id === reportId);
+              if (!r) return { data: null, error: { message: "Report not found" } };
+              if (r.status !== "pending" && r.status !== "under_review") {
+                return { data: null, error: { message: "Report already closed" } };
+              }
+            }
             const c = state.comments.find((x) => x.id === targetId && !x.deleted_at);
             if (!c) return { data: null, error: { message: "Comment not found" } };
             c.status = "hidden";
             c.updated_at = nowIso();
             nextReportStatus = "actioned";
           } else if (actionType === "remove_content") {
+            if (reportId) {
+              const r = state.reports.find((x) => x.id === reportId);
+              if (!r) return { data: null, error: { message: "Report not found" } };
+              if (r.status !== "pending" && r.status !== "under_review") {
+                return { data: null, error: { message: "Report already closed" } };
+              }
+            }
             if (targetType === "post") {
               const p = state.posts.find((x) => x.id === targetId && !x.deleted_at);
               if (!p) return { data: null, error: { message: "Post not found" } };
@@ -370,6 +397,13 @@ vi.mock("@/lib/supabase/server", () => ({
               c.status = "approved";
             }
           } else if (actionType === "issue_warning" || actionType === "suspend_account") {
+            if (reportId) {
+              const r = state.reports.find((x) => x.id === reportId);
+              if (!r) return { data: null, error: { message: "Report not found" } };
+              if (r.status !== "pending" && r.status !== "under_review") {
+                return { data: null, error: { message: "Report already closed" } };
+              }
+            }
             let targetUserId: string | null = null;
             if (targetType === "user") targetUserId = targetId;
             if (targetType === "post") targetUserId = state.posts.find((x) => x.id === targetId)?.author_id ?? null;
@@ -392,7 +426,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
           if (reportId && nextReportStatus && !["mark_under_review", "dismiss_report"].includes(actionType)) {
             const r = state.reports.find((x) => x.id === reportId);
-            if (r) {
+            if (r && (r.status === "pending" || r.status === "under_review")) {
               r.status = nextReportStatus;
               r.reviewed_at = nowIso();
               r.reviewed_by = viewerId;
@@ -1880,5 +1914,144 @@ describe("Phase 6 Community & Moderation API integration suite", () => {
     expect(dbErr.status).toBe(500);
     const errBody = (await dbErr.json()) as { error: string };
     expect(errBody.error).not.toContain("Simulated");
+  });
+
+  it("rejects mismatched action/target pairs (400), concurrent actions on already-closed reports (409), missing targets (404), and cross-user warning acknowledgement (404)", async () => {
+    actAs(USER_BOB);
+    const postRes = await postsRoute.POST(
+      req("/api/community/posts", {
+        method: "POST",
+        body: JSON.stringify({
+          topic: "general-support",
+          postType: "discussion",
+          content: "Post for concurrency check",
+          guidelinesConfirmed: true,
+        }),
+      }),
+    );
+    const postId = ((await postRes.json()) as { post: { id: string } }).post.id;
+
+    // Missing report target returns 404
+    actAs(USER_ALICE);
+    expect(
+      (
+        await reportsRoute.POST(
+          req("/api/community/reports", {
+            method: "POST",
+            body: JSON.stringify({
+              targetType: "post",
+              targetId: "99999999-9999-4999-8999-999999999999",
+              reason: "spam-scam",
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(404);
+
+    const repRes = await reportsRoute.POST(
+      req("/api/community/reports", {
+        method: "POST",
+        body: JSON.stringify({
+          targetType: "post",
+          targetId: postId,
+          reason: "spam-scam",
+        }),
+      }),
+    );
+    const reportId = ((await repRes.json()) as { report: { id: string } }).report.id;
+
+    // Mismatched actionType/targetType returns 400
+    actAs(USER_MOD);
+    expect(
+      (
+        await modActionsRoute.POST(
+          req("/api/moderation/actions", {
+            method: "POST",
+            body: JSON.stringify({
+              actionType: "hide_post",
+              targetType: "comment",
+              targetId: postId,
+              reportId,
+              reason: "Mismatched target test",
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(400);
+
+    // Moderator closes report by dismissing; concurrent moderator attempting to action/dismiss again receives 409
+    expect(
+      (
+        await modActionsRoute.POST(
+          req("/api/moderation/actions", {
+            method: "POST",
+            body: JSON.stringify({
+              actionType: "dismiss_report",
+              targetType: "report",
+              targetId: reportId,
+              reportId,
+              reason: "Reviewed and found within guidelines",
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(200);
+
+    const concurrentHide = await modActionsRoute.POST(
+      req("/api/moderation/actions", {
+        method: "POST",
+        body: JSON.stringify({
+          actionType: "hide_post",
+          targetType: "post",
+          targetId: postId,
+          reportId,
+          reason: "Concurrent second moderator action",
+        }),
+      }),
+    );
+    expect(concurrentHide.status).toBe(409);
+
+    // Re-reporting after previous report dismissal succeeds (duplicate guard is only for open reports)
+    actAs(USER_ALICE);
+    const reReportRes = await reportsRoute.POST(
+      req("/api/community/reports", {
+        method: "POST",
+        body: JSON.stringify({
+          targetType: "post",
+          targetId: postId,
+          reason: "other",
+          description: "Edited with new concern.",
+        }),
+      }),
+    );
+    expect(reReportRes.status).toBe(201);
+
+    // Cross-user warning acknowledgement fails with 404
+    actAs(USER_MOD);
+    const warnRes = await modActionsRoute.POST(
+      req("/api/moderation/actions", {
+        method: "POST",
+        body: JSON.stringify({
+          actionType: "issue_warning",
+          targetType: "user",
+          targetId: USER_BOB,
+          reason: "Please follow guidelines",
+        }),
+      }),
+    );
+    expect(warnRes.status).toBe(200);
+    const warningId = ((await warnRes.json()) as { action: { warning_id: string } }).action.warning_id;
+
+    actAs(USER_ALICE);
+    expect(
+      (
+        await warningsRoute.POST(
+          req("/api/account/warnings", {
+            method: "POST",
+            body: JSON.stringify({ warningId }),
+          }),
+        )
+      ).status,
+    ).toBe(404);
   });
 });

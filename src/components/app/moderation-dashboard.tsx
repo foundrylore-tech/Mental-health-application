@@ -23,6 +23,13 @@ import {
   type ModerationActionType,
   type ReportStatus,
 } from "@/lib/community/constants";
+import {
+  getCommunityReportActions,
+  getGlobalCircleReportActions,
+  isHighImpactCommunityAction,
+  isHighImpactGlobalCircleAction,
+  type GlobalCircleActionType,
+} from "@/lib/community/moderation-helpers";
 import { cn } from "@/lib/cn";
 import { ConfirmActionDialog } from "./community-dialogs";
 
@@ -105,13 +112,6 @@ type EscalatedCircleReportItem = {
   } | null;
 };
 
-type GlobalCircleActionType =
-  | "mark_under_review"
-  | "remove_content"
-  | "issue_warning"
-  | "archive_circle"
-  | "dismiss_report";
-
 const REPORT_FILTERS: Array<{ value: ReportStatus | "all"; label: string }> = [
   { value: "pending", label: "Pending" },
   { value: "under_review", label: "Under review" },
@@ -174,6 +174,7 @@ export function ModerationDashboard({
   const [internalNote, setInternalNote] = useState("");
   const [submittingAction, setSubmittingAction] = useState(false);
   const [confirmHighImpact, setConfirmHighImpact] = useState(false);
+  const [confirmCircleHighImpact, setConfirmCircleHighImpact] = useState(false);
 
   const fetchModerationQueue = useCallback(async (filter: ReportStatus | "all") => {
     const res = await fetch(`/api/moderation/reports?status=${encodeURIComponent(filter)}&limit=30`);
@@ -241,7 +242,21 @@ export function ModerationDashboard({
     if (nextFilter === statusFilter) return;
     setLoading(true);
     setError(null);
+    setReason("");
+    setInternalNote("");
     setStatusFilter(nextFilter);
+  }
+
+  function handleSelectReport(id: string) {
+    setSelectedId(id);
+    setReason("");
+    setInternalNote("");
+  }
+
+  function handleSelectCircleReport(id: string) {
+    setSelectedCircleReportId(id);
+    setReason("");
+    setInternalNote("");
   }
 
   const selectedReport = useMemo(
@@ -256,20 +271,12 @@ export function ModerationDashboard({
 
   const availableCircleActions = useMemo(() => {
     if (!selectedCircleReport) return [];
-    const options: Array<{ value: GlobalCircleActionType; label: string }> = [];
-    if (selectedCircleReport.status === "pending") {
-      options.push({ value: "mark_under_review", label: "Mark under review" });
-    }
-    if (
-      selectedCircleReport.targetType === "circle_post" ||
-      selectedCircleReport.targetType === "circle_comment"
-    ) {
-      options.push({ value: "remove_content", label: "Remove circle content" });
-    }
-    options.push({ value: "issue_warning", label: "Issue guidelines warning" });
-    options.push({ value: "archive_circle", label: "Archive Support Circle (read-only)" });
-    options.push({ value: "dismiss_report", label: "Dismiss report" });
-    return options;
+    return getGlobalCircleReportActions({
+      targetType: selectedCircleReport.targetType,
+      reportStatus: selectedCircleReport.status,
+      targetStatus: selectedCircleReport.targetPreview?.status ?? null,
+      circleArchived: Boolean(selectedCircleReport.targetPreview?.archivedAt),
+    });
   }, [selectedCircleReport]);
 
   const effectiveCircleAction: GlobalCircleActionType = availableCircleActions.some(
@@ -280,32 +287,15 @@ export function ModerationDashboard({
 
   const availableActions = useMemo(() => {
     if (!selectedReport) return [];
-    const options: Array<{ value: ModerationActionType; label: string }> = [];
-
-    if (selectedReport.status === "pending") {
-      options.push({ value: "mark_under_review", label: "Mark under review" });
-    }
-    if (selectedReport.targetType === "post") {
-      if (selectedReport.targetPreview?.kind === "post" && selectedReport.targetPreview.status === "hidden") {
-        options.push({ value: "restore_content", label: "Restore hidden post" });
-      } else {
-        options.push({ value: "hide_post", label: "Hide post" });
-      }
-      options.push({ value: "remove_content", label: "Remove post permanently" });
-    }
-    if (selectedReport.targetType === "comment") {
-      if (selectedReport.targetPreview?.kind === "comment" && selectedReport.targetPreview.status === "hidden") {
-        options.push({ value: "restore_content", label: "Restore hidden reply" });
-      } else {
-        options.push({ value: "hide_comment", label: "Hide reply" });
-      }
-      options.push({ value: "remove_content", label: "Remove reply permanently" });
-    }
-
-    options.push({ value: "issue_warning", label: "Issue guidelines warning" });
-    options.push({ value: "suspend_account", label: "Temporarily suspend account" });
-    options.push({ value: "dismiss_report", label: "Dismiss report" });
-    return options;
+    const targetStatus =
+      selectedReport.targetPreview?.kind === "post" || selectedReport.targetPreview?.kind === "comment"
+        ? selectedReport.targetPreview.status
+        : null;
+    return getCommunityReportActions({
+      targetType: selectedReport.targetType,
+      targetStatus,
+      reportStatus: selectedReport.status,
+    });
   }, [selectedReport]);
 
   const effectiveAction = availableActions.some((a) => a.value === selectedAction)
@@ -363,16 +353,15 @@ export function ModerationDashboard({
 
   function handleActionFormSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!selectedReport || !reason.trim()) return;
-    if (effectiveAction === "remove_content" || effectiveAction === "suspend_account") {
+    if (!selectedReport || !reason.trim() || availableActions.length === 0) return;
+    if (isHighImpactCommunityAction(effectiveAction)) {
       setConfirmHighImpact(true);
       return;
     }
     void executeAction();
   }
 
-  async function executeCircleAction(event: FormEvent) {
-    event.preventDefault();
+  async function executeCircleAction() {
     if (!selectedCircleReport || !reason.trim() || submittingAction) return;
     setSubmittingAction(true);
 
@@ -410,6 +399,7 @@ export function ModerationDashboard({
         return;
       }
 
+      setConfirmCircleHighImpact(false);
       setReason("");
       setInternalNote("");
       setSubmittingAction(false);
@@ -419,6 +409,16 @@ export function ModerationDashboard({
       toast({ tone: "error", title: "Action failed", description: "Please try again." });
       setSubmittingAction(false);
     }
+  }
+
+  function handleCircleActionFormSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedCircleReport || !reason.trim() || availableCircleActions.length === 0) return;
+    if (isHighImpactGlobalCircleAction(effectiveCircleAction)) {
+      setConfirmCircleHighImpact(true);
+      return;
+    }
+    void executeCircleAction();
   }
 
   return (
@@ -510,7 +510,7 @@ export function ModerationDashboard({
               description="Your community is currently clear. Thank you for helping keep it supportive."
               action={
                 statusFilter !== "pending" ? (
-                  <Button variant="secondary" onClick={() => setStatusFilter("pending")}>
+                  <Button variant="secondary" onClick={() => handleStatusFilterChange("pending")}>
                     View pending queue
                   </Button>
                 ) : (
@@ -535,7 +535,7 @@ export function ModerationDashboard({
                       <li key={report.id}>
                         <button
                           type="button"
-                          onClick={() => setSelectedId(report.id)}
+                          onClick={() => handleSelectReport(report.id)}
                           aria-current={selected ? "true" : undefined}
                           className={cn(
                             "flex w-full flex-col gap-1 px-4 py-3.5 text-left transition-colors",
@@ -644,49 +644,57 @@ export function ModerationDashboard({
                   </div>
 
                   {/* Moderation Action Form */}
-                  <form onSubmit={handleActionFormSubmit} className="flex flex-col gap-4 border-t border-line pt-4">
-                    <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
-                      Decision
-                      <select
-                        value={effectiveAction}
-                        onChange={(e) => setSelectedAction(e.target.value as ModerationActionType)}
-                        className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink"
-                      >
-                        {availableActions.map((a) => (
-                          <option key={a.value} value={a.value}>
-                            {a.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                  {availableActions.length === 0 ? (
+                    <Alert tone="info" title="Report closed">
+                      <p>
+                        This report has already been reviewed and closed. Actions remain recorded permanently in the Audit history tab.
+                      </p>
+                    </Alert>
+                  ) : (
+                    <form onSubmit={handleActionFormSubmit} className="flex flex-col gap-4 border-t border-line pt-4">
+                      <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
+                        Decision
+                        <select
+                          value={effectiveAction}
+                          onChange={(e) => setSelectedAction(e.target.value as ModerationActionType)}
+                          className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink"
+                        >
+                          {availableActions.map((a) => (
+                            <option key={a.value} value={a.value}>
+                              {a.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
 
-                    <Input
-                      label="Moderation reason"
-                      hint="Required for the audit log (1–300 characters)."
-                      maxLength={MODERATION_REASON_MAX_LENGTH}
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      placeholder="e.g. Violates medical-advice guideline; hidden for community safety"
-                      required
-                    />
+                      <Input
+                        label="Moderation reason"
+                        hint="Required for the audit log (1–300 characters)."
+                        maxLength={MODERATION_REASON_MAX_LENGTH}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="e.g. Violates medical-advice guideline; hidden for community safety"
+                        required
+                      />
 
-                    <Textarea
-                      label="Internal note (optional)"
-                      hint="Visible only to moderators and admins. Never enter private health details."
-                      rows={3}
-                      maxLength={MODERATION_NOTE_MAX_LENGTH}
-                      value={internalNote}
-                      onChange={(e) => setInternalNote(e.target.value)}
-                      placeholder="Optional review context…"
-                    />
+                      <Textarea
+                        label="Internal note (optional)"
+                        hint="Visible only to moderators and admins. Never enter private health details."
+                        rows={3}
+                        maxLength={MODERATION_NOTE_MAX_LENGTH}
+                        value={internalNote}
+                        onChange={(e) => setInternalNote(e.target.value)}
+                        placeholder="Optional review context…"
+                      />
 
-                    <div className="flex justify-end">
-                      <Button type="submit" loading={submittingAction} disabled={!reason.trim()}>
-                        <CheckCircle2 className="size-4" aria-hidden="true" />
-                        Record decision
-                      </Button>
-                    </div>
-                  </form>
+                      <div className="flex justify-end">
+                        <Button type="submit" loading={submittingAction} disabled={!reason.trim()}>
+                          <CheckCircle2 className="size-4" aria-hidden="true" />
+                          Record decision
+                        </Button>
+                      </div>
+                    </form>
+                  )}
                 </Card>
               ) : null}
             </div>
@@ -694,7 +702,26 @@ export function ModerationDashboard({
         </TabsContent>
 
         <TabsContent value="circles" className="mt-5">
-          {circleReports.length === 0 ? (
+          {loading ? (
+            <div role="status" aria-label="Loading escalated circle reports" className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+              <Card variant="flat">
+                <SkeletonText lines={5} />
+              </Card>
+              <Card variant="flat">
+                <Skeleton className="h-6 w-48" />
+                <SkeletonText lines={6} className="mt-4" />
+              </Card>
+            </div>
+          ) : error ? (
+            <Alert tone="error" title="Could not load escalated circle reports">
+              <p>{error}</p>
+              <div className="mt-3">
+                <Button size="sm" variant="secondary" onClick={() => loadModerationData()}>
+                  Try again
+                </Button>
+              </div>
+            </Alert>
+          ) : circleReports.length === 0 ? (
             <EmptyState
               tone="sky"
               icon={<ShieldCheck />}
@@ -712,7 +739,7 @@ export function ModerationDashboard({
                       <li key={cr.id}>
                         <button
                           type="button"
-                          onClick={() => setSelectedCircleReportId(cr.id)}
+                          onClick={() => handleSelectCircleReport(cr.id)}
                           aria-current={selected ? "true" : undefined}
                           className={cn(
                             "flex w-full flex-col gap-1 px-4 py-3.5 text-left transition-colors",
@@ -777,44 +804,52 @@ export function ModerationDashboard({
                     ) : null}
                   </div>
 
-                  <form onSubmit={executeCircleAction} className="flex flex-col gap-4 border-t border-line pt-4">
-                    <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
-                      Decision
-                      <select
-                        value={effectiveCircleAction}
-                        onChange={(e) => setSelectedCircleAction(e.target.value as GlobalCircleActionType)}
-                        className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink"
-                      >
-                        {availableCircleActions.map((a) => (
-                          <option key={a.value} value={a.value}>
-                            {a.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <Input
-                      label="Moderation reason"
-                      maxLength={MODERATION_REASON_MAX_LENGTH}
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      placeholder="Audit reason for escalated circle action…"
-                      required
-                    />
-                    <Textarea
-                      label="Internal note (optional)"
-                      rows={2}
-                      maxLength={MODERATION_NOTE_MAX_LENGTH}
-                      value={internalNote}
-                      onChange={(e) => setInternalNote(e.target.value)}
-                      placeholder="Optional note…"
-                    />
-                    <div className="flex justify-end">
-                      <Button type="submit" loading={submittingAction} disabled={!reason.trim()}>
-                        <CheckCircle2 className="size-4" aria-hidden="true" />
-                        Record circle decision
-                      </Button>
-                    </div>
-                  </form>
+                  {availableCircleActions.length === 0 ? (
+                    <Alert tone="info" title="Escalated report closed">
+                      <p>
+                        This escalated circle report has already been reviewed and closed. Actions remain recorded permanently in the Audit history tab.
+                      </p>
+                    </Alert>
+                  ) : (
+                    <form onSubmit={handleCircleActionFormSubmit} className="flex flex-col gap-4 border-t border-line pt-4">
+                      <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
+                        Decision
+                        <select
+                          value={effectiveCircleAction}
+                          onChange={(e) => setSelectedCircleAction(e.target.value as GlobalCircleActionType)}
+                          className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink"
+                        >
+                          {availableCircleActions.map((a) => (
+                            <option key={a.value} value={a.value}>
+                              {a.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <Input
+                        label="Moderation reason"
+                        maxLength={MODERATION_REASON_MAX_LENGTH}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="Audit reason for escalated circle action…"
+                        required
+                      />
+                      <Textarea
+                        label="Internal note (optional)"
+                        rows={2}
+                        maxLength={MODERATION_NOTE_MAX_LENGTH}
+                        value={internalNote}
+                        onChange={(e) => setInternalNote(e.target.value)}
+                        placeholder="Optional note…"
+                      />
+                      <div className="flex justify-end">
+                        <Button type="submit" loading={submittingAction} disabled={!reason.trim()}>
+                          <CheckCircle2 className="size-4" aria-hidden="true" />
+                          Record circle decision
+                        </Button>
+                      </div>
+                    </form>
+                  )}
                 </Card>
               ) : null}
             </div>
@@ -822,7 +857,20 @@ export function ModerationDashboard({
         </TabsContent>
 
         <TabsContent value="audit" className="mt-5">
-          {actions.length === 0 ? (
+          {loading ? (
+            <Card variant="flat" role="status" aria-label="Loading moderation audit history">
+              <SkeletonText lines={6} />
+            </Card>
+          ) : error ? (
+            <Alert tone="error" title="Could not load audit history">
+              <p>{error}</p>
+              <div className="mt-3">
+                <Button size="sm" variant="secondary" onClick={() => loadModerationData()}>
+                  Try again
+                </Button>
+              </div>
+            </Alert>
+          ) : actions.length === 0 ? (
             <EmptyState
               tone="sky"
               icon={<ClipboardList />}
@@ -887,6 +935,25 @@ export function ModerationDashboard({
         loading={submittingAction}
         onConfirm={() => void executeAction()}
         onClose={() => setConfirmHighImpact(false)}
+      />
+
+      <ConfirmActionDialog
+        open={confirmCircleHighImpact}
+        title={
+          effectiveCircleAction === "archive_circle"
+            ? "Archive this Support Circle?"
+            : "Remove this Support Circle content?"
+        }
+        description={
+          effectiveCircleAction === "archive_circle"
+            ? "Archiving immediately makes the circle read-only for all members and records this decision in both circle and global audit logs."
+            : "Removed content is permanently hidden inside the Support Circle and logged in the audit trail."
+        }
+        confirmLabel={effectiveCircleAction === "archive_circle" ? "Archive circle" : "Remove content"}
+        confirmTone="urgent"
+        loading={submittingAction}
+        onConfirm={() => void executeCircleAction()}
+        onClose={() => setConfirmCircleHighImpact(false)}
       />
     </div>
   );

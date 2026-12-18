@@ -742,6 +742,55 @@ describe("journal-autosave controller", () => {
     unsubB();
     controller.dispose();
   });
+
+  it("keeps draft, paused auto-retry, and stable clientRequestId across 503 missing-schema failures until manual retry succeeds", async () => {
+    const createCalls: Array<{ title: string; content: string; clientRequestId?: string }> = [];
+    const create = vi.fn<JournalSaveTransport["create"]>(async (input) => {
+      createCalls.push(input);
+      if (createCalls.length === 1) {
+        return {
+          kind: "error",
+          message: "Journal saving is temporarily paused during a database update. Please try again shortly.",
+          retryable: true,
+        };
+      }
+      return {
+        kind: "ok",
+        entry: {
+          id: "entry-migrated",
+          title: input.title,
+          content: input.content,
+          createdAt: "2026-12-18T00:00:00.000Z",
+          updatedAt: "2026-12-18T00:00:01.000Z",
+        },
+      };
+    });
+    const update = vi.fn<JournalSaveTransport["update"]>();
+    const controller = createJournalAutosaveController({
+      transport: { create, update },
+      debounceMs: 200,
+      retryDelayMs: 500,
+    });
+
+    controller.setDraft({ title: "Migration check", content: "Held safely in memory" });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(controller.getState().status).toBe("error");
+    expect(controller.getState().dirty).toBe(true);
+    expect(controller.getState().content).toBe("Held safely in memory");
+
+    // Auto-retry stays paused so unmigrated server isn't hammered
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(createCalls).toHaveLength(1);
+    expect(createCalls[0].clientRequestId).toBeTruthy();
+
+    // Once migration completes, manual retry sends same clientRequestId cleanly without falling back to unkeyed POST
+    expect(await controller.saveNow()).toBe(true);
+    expect(createCalls).toHaveLength(2);
+    expect(createCalls[1].clientRequestId).toBe(createCalls[0].clientRequestId);
+    expect(controller.getState().status).toBe("saved");
+    expect(controller.getState().entryId).toBe("entry-migrated");
+    controller.dispose();
+  });
 });
 
 

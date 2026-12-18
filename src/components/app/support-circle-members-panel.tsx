@@ -15,6 +15,7 @@ import type {
   CirclePendingRequestDTO,
   SupportCircleDetailDTO,
 } from "@/lib/support-circles/server";
+import { ConfirmActionDialog } from "./community-dialogs";
 import type { CircleReportTarget } from "./support-circle-dialogs";
 
 function formatDate(iso: string | null) {
@@ -48,6 +49,10 @@ export function SupportCircleMembersPanel({
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [pendingMemberAction, setPendingMemberAction] = useState<{
+    targetHandle: string;
+    action: "remove" | "ban" | "promote_moderator" | "demote_moderator";
+  } | null>(null);
 
   async function handleSendInvite(event: FormEvent) {
     event.preventDefault();
@@ -137,6 +142,7 @@ export function SupportCircleMembersPanel({
       if (!res.ok) {
         toast({ tone: "error", title: "Could not update member", description: data.error });
       } else {
+        setPendingMemberAction(null);
         toast({ tone: "success", title: "Membership updated" });
         await onReload();
       }
@@ -294,10 +300,10 @@ export function SupportCircleMembersPanel({
                       variant="ghost"
                       disabled={Boolean(busyKey)}
                       onClick={() =>
-                        void handleManageMember(
-                          member.handle,
-                          member.role === "moderator" ? "demote_moderator" : "promote_moderator",
-                        )
+                        setPendingMemberAction({
+                          targetHandle: member.handle,
+                          action: member.role === "moderator" ? "demote_moderator" : "promote_moderator",
+                        })
                       }
                     >
                       <Shield className="size-4" aria-hidden="true" />
@@ -311,7 +317,12 @@ export function SupportCircleMembersPanel({
                         size="sm"
                         variant="ghost"
                         disabled={Boolean(busyKey)}
-                        onClick={() => void handleManageMember(member.handle, "remove")}
+                        onClick={() =>
+                          setPendingMemberAction({
+                            targetHandle: member.handle,
+                            action: "remove",
+                          })
+                        }
                       >
                         <UserMinus className="size-4" aria-hidden="true" />
                         Remove
@@ -320,7 +331,12 @@ export function SupportCircleMembersPanel({
                         size="sm"
                         variant="ghost"
                         disabled={Boolean(busyKey)}
-                        onClick={() => void handleManageMember(member.handle, "ban")}
+                        onClick={() =>
+                          setPendingMemberAction({
+                            targetHandle: member.handle,
+                            action: "ban",
+                          })
+                        }
                       >
                         <UserX className="size-4 text-urgent" aria-hidden="true" />
                         Ban
@@ -350,6 +366,47 @@ export function SupportCircleMembersPanel({
           })}
         </ul>
       </Card>
+
+      <ConfirmActionDialog
+        open={Boolean(pendingMemberAction)}
+        title={
+          pendingMemberAction?.action === "ban"
+            ? `Ban ${pendingMemberAction.targetHandle} from this circle?`
+            : pendingMemberAction?.action === "remove"
+              ? `Remove ${pendingMemberAction.targetHandle} from this circle?`
+              : pendingMemberAction?.action === "promote_moderator"
+                ? `Make ${pendingMemberAction.targetHandle} a circle moderator?`
+                : pendingMemberAction?.action === "demote_moderator"
+                  ? `Remove moderator role from ${pendingMemberAction.targetHandle}?`
+                  : ""
+        }
+        description={
+          pendingMemberAction?.action === "ban"
+            ? "They will be removed immediately and prevented from rejoining or accepting invitations to this circle."
+            : pendingMemberAction?.action === "remove"
+              ? "They will lose access to this circle unless invited or approved again later."
+              : pendingMemberAction?.action === "promote_moderator"
+                ? "Circle moderators can review circle reports, hide or remove circle posts, and manage standard members."
+                : "They will return to standard member permissions inside this circle."
+        }
+        confirmLabel={
+          pendingMemberAction?.action === "ban"
+            ? "Ban member"
+            : pendingMemberAction?.action === "remove"
+              ? "Remove member"
+              : pendingMemberAction?.action === "promote_moderator"
+                ? "Make moderator"
+                : "Remove role"
+        }
+        confirmTone={pendingMemberAction?.action === "ban" || pendingMemberAction?.action === "remove" ? "urgent" : "primary"}
+        loading={Boolean(busyKey)}
+        onConfirm={() =>
+          pendingMemberAction
+            ? void handleManageMember(pendingMemberAction.targetHandle, pendingMemberAction.action)
+            : undefined
+        }
+        onClose={() => setPendingMemberAction(null)}
+      />
     </div>
   );
 }

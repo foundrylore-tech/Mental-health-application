@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   rateLimitAllowed: true,
   rateLimitStatus: null as null | "allowed" | "limited" | "unavailable",
   throwDbError: false,
+  schemaError: null as null | { code: string; message: string },
   throwAfterInsert: false,
   clockMs: Date.parse("2026-12-13T10:00:00.000Z"),
   insertCalls: 0,
@@ -114,6 +115,7 @@ vi.mock("@/lib/supabase/server", () => ({
               select: vi.fn(() => ({
                 single: vi.fn(async () => {
                   state.insertCalls += 1;
+                  if (state.schemaError) return { data: null, error: state.schemaError };
                   if (state.throwDbError) return { data: null, error: { message: "Simulated DB insert failure" } };
                   // Simulate partial unique index (user_id, client_request_id) WHERE client_request_id IS NOT NULL
                   if (payload.client_request_id) {
@@ -237,6 +239,7 @@ describe("Phase 5 — /api/journal-entries", () => {
     state.rateLimitAllowed = true;
     state.rateLimitStatus = null;
     state.throwDbError = false;
+    state.schemaError = null;
     state.throwAfterInsert = false;
     state.clockMs = Date.parse("2026-12-13T10:00:00.000Z");
     state.insertCalls = 0;
@@ -592,6 +595,7 @@ describe("Phase 11.1 — Safe idempotent journal creation on POST /api/journal-e
     state.rateLimitAllowed = true;
     state.rateLimitStatus = null;
     state.throwDbError = false;
+    state.schemaError = null;
     state.throwAfterInsert = false;
     state.clockMs = Date.parse("2026-12-13T10:00:00.000Z");
     state.insertCalls = 0;
@@ -825,6 +829,37 @@ describe("Phase 11.1 — Safe idempotent journal creation on POST /api/journal-e
       }),
     );
     expect(expired.status).toBe(401);
+  });
+
+  it("returns 503 without falling back to an unkeyed insert when client_request_id schema is missing (42703 / PGRST204)", async () => {
+    setUser("u1");
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const key = "66666666-6666-4666-8666-666666666666";
+
+    for (const schemaErr of [
+      { code: "42703", message: 'column "client_request_id" of relation "journal_entries" does not exist' },
+      { code: "PGRST204", message: "Could not find the 'client_request_id' column of 'journal_entries' in the schema cache" },
+    ]) {
+      state.insertCalls = 0;
+      state.schemaError = schemaErr;
+      const res = await POST(
+        new Request("http://localhost:3000/api/journal-entries", {
+          method: "POST",
+          body: JSON.stringify({ title: "Pre-migration draft", content: "Private text", clientRequestId: key }),
+        }),
+      );
+      expect(res.status).toBe(503);
+      expect(state.insertCalls).toBe(1);
+      expect(state.entries).toHaveLength(0);
+      const bodyText = await res.text();
+      expect(bodyText).not.toContain("client_request_id");
+      expect(bodyText).not.toContain("schema cache");
+      expect(bodyText).not.toContain(key);
+    }
+
+    const logged = errSpy.mock.calls.flat().join(" ");
+    expect(logged).not.toContain("Private text");
+    expect(logged).not.toContain(key);
   });
 });
 

@@ -152,6 +152,15 @@ function isUniqueViolationError(error: { code?: unknown; message?: unknown } | n
   return typeof error.message === "string" && /duplicate key|unique constraint|23505/i.test(error.message);
 }
 
+function isMissingRetrySchemaError(error: { code?: unknown; message?: unknown } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "42703" || error.code === "PGRST204") return true;
+  return (
+    typeof error.message === "string" &&
+    (/client_request_id/i.test(error.message) || /schema cache/i.test(error.message))
+  );
+}
+
 function handleCryptoOrUnknownError(error: unknown) {
   if (error instanceof JournalEncryptionConfigError) {
     console.error("[journal] Encryption configuration error.");
@@ -408,6 +417,13 @@ export async function POST(request: Request) {
           },
           { status: 200 },
         ),
+      );
+    }
+
+    if (error && parsedClientRequestId.value !== null && isMissingRetrySchemaError(error)) {
+      console.error("[journal] Journal save schema is temporarily unavailable.");
+      return me.applyCookies(
+        fail(503, "Journal saving is temporarily paused during a database update. Please try again shortly."),
       );
     }
 

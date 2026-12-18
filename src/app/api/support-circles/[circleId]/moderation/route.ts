@@ -1,5 +1,9 @@
 import { isValidReportStatus, isValidUuid, MODERATION_REASON_MAX_LENGTH, normalizePlainText } from "@/lib/community/constants";
 import {
+  mapModerationRpcErrorStatus,
+  validateLocalCircleModerationPayload,
+} from "@/lib/community/moderation-helpers";
+import {
   authorizeCommunityUser,
   failPrivate,
   hasOnlyAllowedKeys,
@@ -163,6 +167,11 @@ export async function POST(
       return me.applyCookies(jsonPrivate({ error: "Invalid circle moderation action payload." }, { status: 400 }));
     }
 
+    const pairingCheck = validateLocalCircleModerationPayload(body.actionType, body.targetType);
+    if (!pairingCheck.ok) {
+      return me.applyCookies(jsonPrivate({ error: pairingCheck.error }, { status: 400 }));
+    }
+
     const reason = normalizePlainText(body.reason).trim();
     if (reason.length < 1 || reason.length > MODERATION_REASON_MAX_LENGTH) {
       return me.applyCookies(
@@ -192,10 +201,11 @@ export async function POST(
 
     if (error) {
       const msg = error.message || "";
-      if (/forbidden/i.test(msg)) return me.applyCookies(jsonPrivate({ error: msg }, { status: 403 }));
-      if (/not found/i.test(msg)) return me.applyCookies(jsonPrivate({ error: msg }, { status: 404 }));
-      if (/invalid|required/i.test(msg)) return me.applyCookies(jsonPrivate({ error: msg }, { status: 400 }));
-      return me.applyCookies(failPrivate());
+      const status = mapModerationRpcErrorStatus(msg);
+      if (status === 500) {
+        return me.applyCookies(failPrivate());
+      }
+      return me.applyCookies(jsonPrivate({ error: msg }, { status }));
     }
 
     return me.applyCookies(jsonPrivate({ action: data }));

@@ -54,10 +54,11 @@ Phase 11.1 eliminates duplicate-entry creation when `POST /api/journal-entries` 
 - Leaves `anon` revoked and existing owner-only RLS policies (`auth.uid() = user_id` `TO authenticated`) unchanged.
 
 ### Owner Application Order (Migration-First Compatibility)
-1. **Apply `docs/supabase-phase11-journal-retry.sql` in Supabase SQL Editor first.**
+1. **Preflight check (before apply):** First run the `information_schema.columns` check (also at bottom of `docs/supabase-phase11-journal-retry.sql`) plus preflight queries 1 & 2 (`relrowsecurity` and `pg_policies`). **Skip preflight query #3 (`WHERE client_request_id IS NOT NULL`) on first-time install if `client_request_id` does not exist yet**; run query #3 only when re-applying on an existing `client_request_id` column.
+2. **Apply `docs/supabase-phase11-journal-retry.sql` in Supabase SQL Editor first.**
    - Backward compatible with the currently running Phase 10 application: Phase 10 `POST /api/journal-entries` omits `client_request_id` (`NULL`), which is excluded by `WHERE client_request_id IS NOT NULL`, so existing unkeyed inserts continue operating with zero downtime.
-2. **Run post-apply read-only verification checks** listed at the bottom of `docs/supabase-phase11-journal-retry.sql`.
-3. **Deploy Phase 11 application build** (`npm run cf:deploy` / automatic `main` deployment after merge).
+3. **Run post-apply read-only verification checks** listed at the bottom of `docs/supabase-phase11-journal-retry.sql` (`client_request_id` nullable `uuid`, partial unique index `journal_entries_user_client_request_idx`, trigger present).
+4. **Deploy Phase 11 / 12 application build** (`npm run cf:deploy` / automatic `main` deployment after merge).
 
 ### Rollback Guidance
 If rolling back application code after deploying Phase 11:

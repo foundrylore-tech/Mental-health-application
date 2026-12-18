@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { executeConfirmedSignOut } from "@/lib/auth/sign-out-client";
 import { useNavigationGuard } from "./navigation-guard";
 
 export function SignOutButton() {
@@ -12,15 +13,13 @@ export function SignOutButton() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/sign-out", { method: "POST" });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean } | null;
-      if (!response.ok || data?.ok !== true) {
-        throw new Error("Sign out not confirmed");
+      const result = await executeConfirmedSignOut({
+        clearPrivateState: clearPrivateStateOnSignOut,
+        replaceLocation: (url) => window.location.replace(url),
+      });
+      if (!result.ok) {
+        setError(result.error);
       }
-      clearPrivateStateOnSignOut();
-      window.location.replace("/sign-in");
-    } catch {
-      setError("Unable to confirm sign out. Please try again.");
     } finally {
       setBusy(false);
     }

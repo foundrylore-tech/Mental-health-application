@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -14,6 +15,10 @@ import {
   MODERATION_REASON_MAX_LENGTH,
   type ReportStatus,
 } from "@/lib/community/constants";
+import {
+  getLocalCircleReportActions,
+  isHighImpactLocalCircleAction,
+} from "@/lib/community/moderation-helpers";
 import {
   CIRCLE_DESCRIPTION_MAX_LENGTH,
   CIRCLE_GUIDELINES_MAX_LENGTH,
@@ -29,6 +34,7 @@ import {
 } from "@/lib/support-circles/constants";
 import type { CircleMemberDTO, SupportCircleDetailDTO } from "@/lib/support-circles/server";
 import { cn } from "@/lib/cn";
+import { ConfirmActionDialog } from "./community-dialogs";
 
 type CircleReportItem = {
   id: string;
@@ -102,6 +108,9 @@ export function SupportCircleModerationPanel({
   const [transferHandle, setTransferHandle] = useState("");
   const [transferring, setTransferring] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [confirmRemoveContent, setConfirmRemoveContent] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmTransfer, setConfirmTransfer] = useState(false);
 
   const fetchModerationData = useCallback(
     async (filter: ReportStatus | "all") => {
@@ -166,7 +175,13 @@ export function SupportCircleModerationPanel({
     if (nextFilter === statusFilter) return;
     setLoading(true);
     setError(null);
+    setReason("");
     setStatusFilter(nextFilter);
+  }
+
+  function handleSelectReport(id: string) {
+    setSelectedId(id);
+    setReason("");
   }
 
   const selectedReport = useMemo(
@@ -176,31 +191,23 @@ export function SupportCircleModerationPanel({
 
   const availableActions = useMemo(() => {
     if (!selectedReport) return [];
-    const list: Array<{ value: string; label: string }> = [];
-    if (selectedReport.status === "pending") {
-      list.push({ value: "mark_under_review", label: "Mark under review" });
-    }
-    if (selectedReport.targetType === "circle_post") {
-      list.push({ value: "hide_post", label: "Hide post from circle" });
-      list.push({ value: "remove_content", label: "Remove post permanently" });
-    }
-    if (selectedReport.targetType === "circle_comment") {
-      list.push({ value: "hide_comment", label: "Hide reply from circle" });
-      list.push({ value: "remove_content", label: "Remove reply permanently" });
-    }
-    if (!selectedReport.escalatedToGlobal) {
-      list.push({ value: "escalate_report", label: "Escalate to Kalma safety team" });
-    }
-    list.push({ value: "dismiss_report", label: "Dismiss report" });
-    return list;
+    const targetStatus =
+      typeof selectedReport.targetPreview?.status === "string"
+        ? selectedReport.targetPreview.status
+        : null;
+    return getLocalCircleReportActions({
+      targetType: selectedReport.targetType,
+      reportStatus: selectedReport.status,
+      escalatedToGlobal: selectedReport.escalatedToGlobal,
+      targetStatus,
+    });
   }, [selectedReport]);
 
   const effectiveAction = availableActions.some((a) => a.value === actionType)
     ? actionType
     : (availableActions[0]?.value ?? "mark_under_review");
 
-  async function handleModerationSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function executeModerationSubmit() {
     if (!selectedReport || !reason.trim() || submitting) return;
     setSubmitting(true);
 
@@ -231,6 +238,7 @@ export function SupportCircleModerationPanel({
         setSubmitting(false);
         return;
       }
+      setConfirmRemoveContent(false);
       setReason("");
       setSubmitting(false);
       toast({ tone: "success", title: "Circle moderation decision recorded" });
@@ -239,6 +247,16 @@ export function SupportCircleModerationPanel({
       toast({ tone: "error", title: "Could not record action", description: "Please try again." });
       setSubmitting(false);
     }
+  }
+
+  function handleModerationSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedReport || !reason.trim() || availableActions.length === 0) return;
+    if (isHighImpactLocalCircleAction(effectiveAction)) {
+      setConfirmRemoveContent(true);
+      return;
+    }
+    void executeModerationSubmit();
   }
 
   async function handleSaveSettings(event: FormEvent) {
@@ -274,8 +292,13 @@ export function SupportCircleModerationPanel({
     }
   }
 
-  async function handleTransferOwnership(event: FormEvent) {
+  function handleTransferOwnershipSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!isOwner || !transferHandle || transferring) return;
+    setConfirmTransfer(true);
+  }
+
+  async function executeTransferOwnership() {
     if (!isOwner || !transferHandle || transferring) return;
     setTransferring(true);
     try {
@@ -293,6 +316,7 @@ export function SupportCircleModerationPanel({
         setTransferring(false);
         return;
       }
+      setConfirmTransfer(false);
       setTransferring(false);
       toast({ tone: "success", title: `Ownership transferred to ${transferHandle}` });
       await onCircleChanged();
@@ -302,7 +326,7 @@ export function SupportCircleModerationPanel({
     }
   }
 
-  async function handleArchiveCircle() {
+  async function executeArchiveCircle() {
     if (!isOwner || archiving) return;
     setArchiving(true);
     try {
@@ -317,6 +341,7 @@ export function SupportCircleModerationPanel({
         setArchiving(false);
         return;
       }
+      setConfirmArchive(false);
       setArchiving(false);
       toast({ tone: "info", title: "Support Circle archived" });
       await onCircleChanged();
@@ -365,9 +390,24 @@ export function SupportCircleModerationPanel({
           ))}
         </div>
 
-        {error ? (
-          <Alert tone="error" className="mt-4">
-            {error}
+        {loading ? (
+          <div role="status" aria-label="Loading circle moderation queue" className="mt-4 grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+            <Card variant="flat">
+              <SkeletonText lines={4} />
+            </Card>
+            <Card variant="flat">
+              <Skeleton className="h-5 w-40" />
+              <SkeletonText lines={4} className="mt-3" />
+            </Card>
+          </div>
+        ) : error ? (
+          <Alert tone="error" className="mt-4" title="Could not load circle moderation queue">
+            <p>{error}</p>
+            <div className="mt-3">
+              <Button size="sm" variant="secondary" onClick={() => void loadModeration(statusFilter)}>
+                Try again
+              </Button>
+            </div>
           </Alert>
         ) : reports.length === 0 ? (
           <div className="mt-4">
@@ -387,7 +427,8 @@ export function SupportCircleModerationPanel({
                   <li key={report.id}>
                     <button
                       type="button"
-                      onClick={() => setSelectedId(report.id)}
+                      onClick={() => handleSelectReport(report.id)}
+                      aria-current={selectedReport?.id === report.id ? "true" : undefined}
                       className={cn(
                         "flex w-full flex-col gap-1 px-3.5 py-3 text-left text-xs transition-colors",
                         selectedReport?.id === report.id ? "bg-lavender-soft/60" : "hover:bg-sunken",
@@ -435,36 +476,42 @@ export function SupportCircleModerationPanel({
                   </div>
                 ) : null}
 
-                <form onSubmit={handleModerationSubmit} className="flex flex-col gap-3 border-t border-line pt-3">
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                    Decision
-                    <select
-                      value={effectiveAction}
-                      onChange={(e) => setActionType(e.target.value)}
-                      className="h-10 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink"
-                    >
-                      {availableActions.map((a) => (
-                        <option key={a.value} value={a.value}>
-                          {a.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Input
-                    label="Moderation reason"
-                    maxLength={MODERATION_REASON_MAX_LENGTH}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder="Reason for the circle audit log…"
-                    required
-                  />
-                  <div className="flex justify-end">
-                    <Button type="submit" size="sm" loading={submitting} disabled={!reason.trim()}>
-                      <CheckCircle2 className="size-4" aria-hidden="true" />
-                      Save decision
-                    </Button>
-                  </div>
-                </form>
+                {availableActions.length === 0 ? (
+                  <Alert tone="info" title="Report closed">
+                    <p>This circle report has already been reviewed and closed.</p>
+                  </Alert>
+                ) : (
+                  <form onSubmit={handleModerationSubmit} className="flex flex-col gap-3 border-t border-line pt-3">
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                      Decision
+                      <select
+                        value={effectiveAction}
+                        onChange={(e) => setActionType(e.target.value)}
+                        className="h-11 rounded-control border border-line-strong/70 bg-surface px-3 text-sm font-normal text-ink"
+                      >
+                        {availableActions.map((a) => (
+                          <option key={a.value} value={a.value}>
+                            {a.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <Input
+                      label="Moderation reason"
+                      maxLength={MODERATION_REASON_MAX_LENGTH}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      placeholder="Reason for the circle audit log…"
+                      required
+                    />
+                    <div className="flex justify-end">
+                      <Button type="submit" size="sm" loading={submitting} disabled={!reason.trim()}>
+                        <CheckCircle2 className="size-4" aria-hidden="true" />
+                        Save decision
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </div>
             ) : null}
           </div>
@@ -604,7 +651,7 @@ export function SupportCircleModerationPanel({
           </form>
 
           <div className="mt-6 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
-            <form onSubmit={handleTransferOwnership} className="flex flex-col gap-2">
+            <form onSubmit={handleTransferOwnershipSubmit} className="flex flex-col gap-2">
               <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
                 Transfer ownership
                 <select
@@ -639,7 +686,7 @@ export function SupportCircleModerationPanel({
                 <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <p>Archiving turns this circle read-only and notifies members. It cannot be undone.</p>
               </div>
-              <Button size="sm" variant="urgent" loading={archiving} onClick={() => void handleArchiveCircle()}>
+              <Button size="sm" variant="urgent" loading={archiving} onClick={() => setConfirmArchive(true)}>
                 <Archive className="size-4" aria-hidden="true" />
                 Archive circle
               </Button>
@@ -647,6 +694,39 @@ export function SupportCircleModerationPanel({
           </div>
         </Card>
       ) : null}
+
+      <ConfirmActionDialog
+        open={confirmRemoveContent}
+        title="Remove this content permanently?"
+        description="Removed content is hidden permanently inside this Support Circle and logged in the circle audit trail."
+        confirmLabel="Remove content"
+        confirmTone="urgent"
+        loading={submitting}
+        onConfirm={() => void executeModerationSubmit()}
+        onClose={() => setConfirmRemoveContent(false)}
+      />
+
+      <ConfirmActionDialog
+        open={confirmArchive}
+        title="Archive this Support Circle?"
+        description="Archiving turns this Support Circle permanently read-only and notifies active members. This action cannot be undone."
+        confirmLabel="Archive circle"
+        confirmTone="urgent"
+        loading={archiving}
+        onConfirm={() => void executeArchiveCircle()}
+        onClose={() => setConfirmArchive(false)}
+      />
+
+      <ConfirmActionDialog
+        open={confirmTransfer}
+        title={`Transfer ownership to ${transferHandle}?`}
+        description={`${transferHandle} will become the owner of this circle, and your role will change to standard member.`}
+        confirmLabel="Transfer ownership"
+        confirmTone="primary"
+        loading={transferring}
+        onConfirm={() => void executeTransferOwnership()}
+        onClose={() => setConfirmTransfer(false)}
+      />
     </div>
   );
 }

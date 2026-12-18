@@ -998,11 +998,18 @@ vi.mock("@/lib/supabase/server", () => ({
             const p = state.posts.find((x) => x.id === targetId && x.circle_id === cid && !x.deleted_at);
             if (!p) return { data: null, error: { message: "Circle post not found" } };
             if (p.author_id === uid) return { data: null, error: { message: "Cannot report your own post" } };
-          } else if (targetType === "circle_member" && args.p_target_handle) {
-            const resolved = resolveUserByHandle(String(args.p_target_handle));
-            if (!resolved) return { data: null, error: { message: "Circle member not found" } };
-            if (resolved === uid) return { data: null, error: { message: "Cannot report your own account" } };
-            targetId = resolved;
+          } else if (targetType === "circle_member") {
+            if (args.p_target_handle) {
+              const resolved = resolveUserByHandle(String(args.p_target_handle));
+              if (!resolved || !state.memberships.some((m) => m.circle_id === cid && m.user_id === resolved)) {
+                return { data: null, error: { message: "Circle member not found" } };
+              }
+              targetId = resolved;
+            } else {
+              const memMatch = state.memberships.find((m) => m.circle_id === cid && m.user_id === targetId);
+              if (!memMatch) return { data: null, error: { message: "Circle member not found" } };
+            }
+            if (targetId === uid) return { data: null, error: { message: "Cannot report your own account" } };
           }
           if (state.reports.some((r) => r.reporter_id === uid && r.circle_id === cid && r.target_type === targetType && r.target_id === targetId && (r.status === "pending" || r.status === "under_review"))) {
             return { data: null, error: { code: "23505", message: "duplicate report" } };
@@ -1074,18 +1081,32 @@ vi.mock("@/lib/supabase/server", () => ({
           const targetId = String(args.p_target_id);
           const reportId = args.p_report_id ? String(args.p_report_id) : null;
           if (action === "hide_post") {
+            if (reportId) {
+              const r = state.reports.find((x) => x.id === reportId && x.circle_id === cid);
+              if (!r) return { data: null, error: { message: "Circle report not found" } };
+              if (r.status !== "pending" && r.status !== "under_review") return { data: null, error: { message: "Circle report already closed" } };
+            }
             const p = state.posts.find((x) => x.id === targetId && x.circle_id === cid);
             if (!p) return { data: null, error: { message: "Circle post not found" } };
             p.status = "hidden";
-          } else if (action === "escalate_report") {
+          } else if (action === "escalate_report" || action === "dismiss_report" || action === "mark_under_review") {
             const r = state.reports.find((x) => x.id === (reportId ?? targetId) && x.circle_id === cid);
             if (!r) return { data: null, error: { message: "Circle report not found" } };
-            r.escalated_to_global = true;
-            r.status = "under_review";
+            if (r.status !== "pending" && r.status !== "under_review") return { data: null, error: { message: "Circle report already closed" } };
+            if (action === "escalate_report") {
+              r.escalated_to_global = true;
+              r.status = "under_review";
+            } else if (action === "dismiss_report") {
+              r.status = "dismissed";
+            } else {
+              r.status = "under_review";
+            }
+            r.reviewed_by = uid;
+            r.reviewed_at = nowIso();
           }
           if (reportId && action === "hide_post") {
             const r = state.reports.find((x) => x.id === reportId && x.circle_id === cid);
-            if (r) {
+            if (r && (r.status === "pending" || r.status === "under_review")) {
               r.status = "actioned";
               r.reviewed_by = uid;
               r.reviewed_at = nowIso();
@@ -1141,7 +1162,29 @@ vi.mock("@/lib/supabase/server", () => ({
           const cid = String(args.p_circle_id);
           const targetId = String(args.p_target_id);
           const reportId = args.p_report_id ? String(args.p_report_id) : null;
-          if (action === "archive_circle") {
+          const lookupReportId = action === "dismiss_report" || action === "mark_under_review" ? (reportId ?? targetId) : reportId;
+          if (lookupReportId) {
+            const r = state.reports.find((x) => x.id === lookupReportId && x.circle_id === cid && x.escalated_to_global);
+            if (!r) return { data: null, error: { message: "Escalated circle report not found" } };
+            if (r.status !== "pending" && r.status !== "under_review") {
+              return { data: null, error: { message: "Escalated circle report already closed" } };
+            }
+          }
+          if (action === "dismiss_report") {
+            const r = state.reports.find((x) => x.id === lookupReportId);
+            if (r) {
+              r.status = "dismissed";
+              r.reviewed_by = uid;
+              r.reviewed_at = nowIso();
+            }
+          } else if (action === "mark_under_review") {
+            const r = state.reports.find((x) => x.id === lookupReportId);
+            if (r) {
+              r.status = "under_review";
+              r.reviewed_by = uid;
+              r.reviewed_at = nowIso();
+            }
+          } else if (action === "archive_circle") {
             const c = state.circles.find((x) => x.id === cid);
             if (!c) return { data: null, error: { message: "Circle not found" } };
             c.archived_at = nowIso();
@@ -1157,7 +1200,7 @@ vi.mock("@/lib/supabase/server", () => ({
             const p = state.posts.find((x) => x.id === targetId && x.circle_id === cid);
             if (p) p.status = "removed";
           }
-          if (reportId) {
+          if (reportId && action !== "dismiss_report" && action !== "mark_under_review") {
             const r = state.reports.find((x) => x.id === reportId);
             if (r) {
               r.status = "actioned";
@@ -1869,5 +1912,170 @@ describe("Phase 7 Support Circles API & Security Integration Suite", () => {
     expect(dbErrRes.status).toBe(500);
     const dbErrText = await dbErrRes.text();
     expect(dbErrText).not.toContain("Simulated DB failure");
+  });
+
+  it("51-54: blocks cross-circle member ID substitution (404), mismatched circle/global action pairs (400), concurrent closed-report overwrites (409), and capacity overflow on invite accept (409)", async () => {
+    const circleA = await createCircleAs(USER_ALICE, {
+      name: "Circle Safety One",
+      visibility: "private",
+      joinPolicy: "invite_only",
+      memberLimit: 3,
+    });
+    const circleB = await createCircleAs(USER_CAROL, {
+      name: "Circle Safety Two",
+      visibility: "listed",
+      joinPolicy: "open",
+    });
+
+    // Invite Bob to Circle A and Carol to Circle A (circle A now has Alice + Bob, 1 invite pending for Mod)
+    setActor(USER_ALICE);
+    await circleInvitesRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${circleA.circleId}/invitations`, "POST", { handle: "bob_steady" }),
+      { params: Promise.resolve({ circleId: circleA.circleId }) },
+    );
+    setActor(USER_BOB);
+    const bobInv = (await readJson(await myInvitesRoute.GET(makeReq("http://localhost:3000/api/support-circles/invitations")))).invitations[0];
+    await myInvitesRoute.POST(
+      makeReq("http://localhost:3000/api/support-circles/invitations", "POST", {
+        invitationId: bobInv.id,
+        decision: "accept",
+        acceptGuidelines: true,
+      }),
+    );
+
+    // Cross-circle member UUID substitution: Bob (in Circle A) cannot report Carol (only in Circle B) via Circle A /reports
+    const crossMemberReport = await reportsRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${circleA.circleId}/reports`, "POST", {
+        targetType: "circle_member",
+        targetId: USER_CAROL,
+        reason: "harassment",
+      }),
+      { params: Promise.resolve({ circleId: circleA.circleId }) },
+    );
+    expect(crossMemberReport.status).toBe(404);
+
+    // Alice posts inside Circle A; Bob reports the post
+    setActor(USER_ALICE);
+    const alicePost = await readJson(
+      await postsRoute.POST(
+        makeReq(`http://localhost:3000/api/support-circles/${circleA.circleId}/posts`, "POST", {
+          postType: "discussion",
+          content: "Gentle check-in inside Circle Safety One.",
+        }),
+        { params: Promise.resolve({ circleId: circleA.circleId }) },
+      ),
+    );
+    setActor(USER_BOB);
+    const repRes = await reportsRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${circleA.circleId}/reports`, "POST", {
+        targetType: "circle_post",
+        targetId: alicePost.post.id,
+        reason: "threatening",
+      }),
+      { params: Promise.resolve({ circleId: circleA.circleId }) },
+    );
+    expect(repRes.status).toBe(201);
+    const reportId = (await readJson(repRes)).report.id as string;
+
+    // Wrong action/target pair in local circle moderation returns 400
+    setActor(USER_ALICE);
+    const wrongLocalPair = await circleModRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${circleA.circleId}/moderation`, "POST", {
+        actionType: "hide_post",
+        targetType: "circle_comment",
+        targetId: alicePost.post.id,
+        reportId,
+        reason: "Invalid target pairing",
+      }),
+      { params: Promise.resolve({ circleId: circleA.circleId }) },
+    );
+    expect(wrongLocalPair.status).toBe(400);
+
+    // Wrong archive targetId in global moderation returns 400
+    setActor(USER_MOD);
+    const wrongArchiveTarget = await globalActionsRoute.POST(
+      makeReq("http://localhost:3000/api/moderation/actions", "POST", {
+        actionType: "archive_circle",
+        circleId: circleA.circleId,
+        targetType: "circle",
+        targetId: circleB.circleId,
+        reportId,
+        reason: "Cross-circle target mismatch",
+      }),
+    );
+    expect(wrongArchiveTarget.status).toBe(400);
+
+    // Global moderator closes escalated report; concurrent local circle mod trying to dismiss returns 409
+    const globalDismiss = await globalActionsRoute.POST(
+      makeReq("http://localhost:3000/api/moderation/actions", "POST", {
+        actionType: "dismiss_report",
+        circleId: circleA.circleId,
+        targetType: "circle_report",
+        targetId: reportId,
+        reportId,
+        reason: "Reviewed and cleared",
+      }),
+    );
+    expect(globalDismiss.status).toBe(200);
+
+    const globalSecondTry = await globalActionsRoute.POST(
+      makeReq("http://localhost:3000/api/moderation/actions", "POST", {
+        actionType: "dismiss_report",
+        circleId: circleA.circleId,
+        targetType: "circle_report",
+        targetId: reportId,
+        reportId,
+        reason: "Duplicate close race",
+      }),
+    );
+    expect(globalSecondTry.status).toBe(409);
+
+    setActor(USER_ALICE);
+    const localConcurrentDismiss = await circleModRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${circleA.circleId}/moderation`, "POST", {
+        actionType: "dismiss_report",
+        targetType: "circle_report",
+        targetId: reportId,
+        reportId,
+        reason: "Local mod race after global close",
+      }),
+      { params: Promise.resolve({ circleId: circleA.circleId }) },
+    );
+    expect(localConcurrentDismiss.status).toBe(409);
+
+    // Pending invite cannot exceed member_limit (3) when circle fills before acceptance
+    await circleInvitesRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${circleA.circleId}/invitations`, "POST", { handle: "mod_guardian" }),
+      { params: Promise.resolve({ circleId: circleA.circleId }) },
+    );
+    await circleInvitesRoute.POST(
+      makeReq(`http://localhost:3000/api/support-circles/${circleA.circleId}/invitations`, "POST", { handle: "carol_kind" }),
+      { params: Promise.resolve({ circleId: circleA.circleId }) },
+    );
+
+    setActor(USER_CAROL);
+    const carolInv = (await readJson(await myInvitesRoute.GET(makeReq("http://localhost:3000/api/support-circles/invitations")))).invitations[0];
+    expect(
+      (
+        await myInvitesRoute.POST(
+          makeReq("http://localhost:3000/api/support-circles/invitations", "POST", {
+            invitationId: carolInv.id,
+            decision: "accept",
+            acceptGuidelines: true,
+          }),
+        )
+      ).status,
+    ).toBe(200);
+
+    setActor(USER_MOD);
+    const modInv = (await readJson(await myInvitesRoute.GET(makeReq("http://localhost:3000/api/support-circles/invitations")))).invitations[0];
+    const modFullAccept = await myInvitesRoute.POST(
+      makeReq("http://localhost:3000/api/support-circles/invitations", "POST", {
+        invitationId: modInv.id,
+        decision: "accept",
+        acceptGuidelines: true,
+      }),
+    );
+    expect(modFullAccept.status).toBe(409);
   });
 });

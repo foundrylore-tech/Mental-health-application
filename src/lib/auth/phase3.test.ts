@@ -1,10 +1,13 @@
+import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { executeConfirmedSignOut } from "@/lib/auth/sign-out-client";
 import { getRequestOrigin, safeRedirectPath, verifySameOrigin } from "@/lib/supabase/origin";
 
 const state = vi.hoisted(() => ({
   hasConfig: true,
-  signOutError: false,
+  signOutError: false as boolean | unknown,
   signOutThrows: false,
+  signOutCalls: [] as Array<{ scope?: string } | undefined>,
   origin: "https://kalma.example",
   user: null as null | { id: string; email?: string; email_confirmed_at?: string | null },
   accessRow: null as null | { id: string; user_id: string; role: string; account_status: string },
@@ -35,9 +38,19 @@ vi.mock("@/lib/rate-limit", () => ({
 function makeSupabaseMock() {
   return {
     auth: {
-      signOut: vi.fn(async () => {
+      signOut: vi.fn(async (options?: { scope?: string }) => {
+        state.signOutCalls.push(options);
+        if (options?.scope === "local") {
+          return { error: null };
+        }
         if (state.signOutThrows) throw new Error("private-provider-canary");
-        return { error: state.signOutError ? { message: "private-provider-canary" } : null };
+        if (state.signOutError === true) {
+          return { error: { message: "private-provider-canary" } };
+        }
+        if (state.signOutError && typeof state.signOutError === "object") {
+          return { error: state.signOutError };
+        }
+        return { error: null };
       }),
       signUp: vi.fn(async (args: Record<string, unknown>) => {
         state.signUpCalls.push(args);
@@ -105,6 +118,7 @@ describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () 
     state.hasConfig = true;
     state.signOutError = false;
     state.signOutThrows = false;
+    state.signOutCalls = [];
     state.user = null;
     state.accessRow = null;
     state.profileRow = null;
@@ -123,8 +137,13 @@ describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () 
     const success = await signOutPost(request());
     expect(success.status).toBe(200);
     expect(await success.json()).toEqual({ ok: true });
-    for (const scenario of ["error", "throw", "missing"] as const) {
-      state.signOutError = scenario === "error";
+    for (const scenario of ["error", "retryable", "throw", "missing"] as const) {
+      state.signOutError =
+        scenario === "error"
+          ? true
+          : scenario === "retryable"
+            ? new AuthRetryableFetchError("network timeout", 503)
+            : false;
       state.signOutThrows = scenario === "throw";
       state.hasConfig = scenario !== "missing";
       const failed = await signOutPost(request());
@@ -134,6 +153,57 @@ describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () 
       expect(text).not.toContain('"ok":true');
       expect(failed.headers.get("cache-control")).toContain("no-store");
     }
+  });
+
+  it("handles already-expired and repeated sign-out deliberately while preserving drafts on 503 and clearing on 200", async () => {
+    const request = () => new Request("http://localhost:3000/api/auth/sign-out", { method: "POST" });
+
+    for (const expiredErr of [
+      new AuthSessionMissingError(),
+      new AuthApiError("Session not found", 404, "session_not_found"),
+      new AuthApiError("Refresh token not found", 400, "refresh_token_not_found"),
+      new AuthApiError("User not found", 404, "user_not_found"),
+    ]) {
+      state.signOutCalls = [];
+      state.signOutError = expiredErr;
+      const res = await signOutPost(request());
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+      expect(res.headers.get("cache-control")).toContain("no-store");
+      expect(state.signOutCalls).toContainEqual({ scope: "local" });
+    }
+
+    // Repeat sign-out remains idempotent
+    state.signOutError = new AuthSessionMissingError();
+    const repeat = await signOutPost(request());
+    expect(repeat.status).toBe(200);
+
+    // Client sign-out preserves active private draft on 503/network failure and clears + navigates on 200
+    let draftPreserved = true;
+    const clearPrivateState = vi.fn(() => {
+      draftPreserved = false;
+    });
+    const replaceLocation = vi.fn();
+
+    const failClient = await executeConfirmedSignOut({
+      fetchImpl: vi.fn(async () => new Response(JSON.stringify({ message: "Unavailable" }), { status: 503 })),
+      clearPrivateState,
+      replaceLocation,
+    });
+    expect(failClient).toEqual({ ok: false, error: "Unable to confirm sign out. Please try again." });
+    expect(draftPreserved).toBe(true);
+    expect(clearPrivateState).not.toHaveBeenCalled();
+    expect(replaceLocation).not.toHaveBeenCalled();
+
+    const okClient = await executeConfirmedSignOut({
+      fetchImpl: vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })),
+      clearPrivateState,
+      replaceLocation,
+    });
+    expect(okClient).toEqual({ ok: true });
+    expect(draftPreserved).toBe(false);
+    expect(clearPrivateState).toHaveBeenCalledTimes(1);
+    expect(replaceLocation).toHaveBeenCalledWith("/sign-in");
   });
 
   it("derives current app origin safely, blocks open redirects, and validates same-origin CSRF", () => {

@@ -6,6 +6,11 @@ import {
   normalizePlainText,
 } from "@/lib/community/constants";
 import {
+  mapModerationRpcErrorStatus,
+  validateCommunityModerationPayload,
+  validateGlobalCircleModerationPayload,
+} from "@/lib/community/moderation-helpers";
+import {
   authorizeModerator,
   failPrivate,
   hasOnlyAllowedKeys,
@@ -90,6 +95,18 @@ export async function POST(request: Request) {
       return mod.applyCookies(jsonPrivate({ error: "Valid target id is required." }, { status: 400 }));
     }
 
+    const pairingCheck = isCircleEscalation
+      ? validateGlobalCircleModerationPayload(
+          String(body.actionType),
+          body.targetType,
+          body.targetId,
+          String(body.circleId),
+        )
+      : validateCommunityModerationPayload(String(body.actionType), body.targetType);
+    if (!pairingCheck.ok) {
+      return mod.applyCookies(jsonPrivate({ error: pairingCheck.error }, { status: 400 }));
+    }
+
     let reportId: string | null = null;
     if (body.reportId !== undefined && body.reportId !== null) {
       if (!isValidUuid(body.reportId)) {
@@ -151,16 +168,11 @@ export async function POST(request: Request) {
 
     if (error) {
       const msg = error.message || "";
-      if (/forbidden|cannot suspend|moderators cannot/i.test(msg)) {
-        return mod.applyCookies(jsonPrivate({ error: msg }, { status: 403 }));
+      const status = mapModerationRpcErrorStatus(msg);
+      if (status === 500) {
+        return mod.applyCookies(failPrivate());
       }
-      if (/not found/i.test(msg)) {
-        return mod.applyCookies(jsonPrivate({ error: msg }, { status: 404 }));
-      }
-      if (/required|invalid|must be|already closed/i.test(msg)) {
-        return mod.applyCookies(jsonPrivate({ error: msg }, { status: 400 }));
-      }
-      return mod.applyCookies(failPrivate());
+      return mod.applyCookies(jsonPrivate({ error: msg }, { status }));
     }
 
     return mod.applyCookies(jsonPrivate({ action: data }));
