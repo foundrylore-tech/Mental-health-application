@@ -12,8 +12,8 @@ Triggered on every `pull_request` and `push` to `main` with least-privilege `per
 1. **Frozen Dependencies:** `bun install --frozen-lockfile` using `bun.lock` (repo package lockfile; zero `package-lock.json` is committed, so CI uses `bun install --frozen-lockfile` instead of `npm ci`).
 2. **Type Safety:** `npm run typecheck` (`tsc --noEmit`).
 3. **Static Analysis:** `npm run lint` (`eslint .`).
-4. **Vitest Integration & Security Tests:** `npm run test` (`18` suites, `89` tests — updated in Phase 9.2 with `src/lib/rate-limit.test.ts` and expanded `account.test.ts`).
-5. **Node Native Pure Logic & Security Tests:** `npx --yes tsx --test tests/phase9-pure.node.ts` (`6` suites).
+4. **Vitest Integration & Security Tests:** `npm run test` (historical Phase 9.2 baseline: `18` suites, `89` tests; **updated in Phase 10 (`2026-12-17`): `20` files, `94` tests** including `static-asset-guard.test.ts`, `ux-helpers.test.ts`, and expanded `journal-autosave.test.ts`, `account.test.ts`, and `phase3.test.ts`).
+5. **Node Native Pure Logic & Security Tests:** `.github/workflows/ci.yml` executes `npx --yes tsx --test tests/phase9-pure.node.ts` (`6` tests; workflow unchanged per repo rules). Phase 10 additionally adds `tests/phase10-ux-pure.node.ts` (`npx --yes tsx --test tests/phase9-pure.node.ts tests/phase10-ux-pure.node.ts`, `9` tests total).
 6. **Production Next.js Build:** `NODE_ENV=production npm run build`.
 7. **Cloudflare OpenNext Bundle Build:** `NODE_ENV=production npm run cf:build` (outputs `.open-next/worker.js` and `.open-next/assets`).
 8. **Dependency Audit Gate:** `bun audit --audit-level=high`.

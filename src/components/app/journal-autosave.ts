@@ -98,6 +98,7 @@ export function createJournalAutosaveController(options: {
 
   let currentRevision = 0;
   let savedRevision = 0;
+  let sessionVersion = 0;
   let inFlight = false;
   let queuedFlush = false;
   let disposed = false;
@@ -177,6 +178,7 @@ export function createJournalAutosaveController(options: {
     inFlight = true;
     queuedFlush = false;
 
+    const targetSession = sessionVersion;
     const targetRevision = currentRevision;
     const payloadTitle = state.title.trim();
     const payloadContent = state.content;
@@ -209,8 +211,8 @@ export function createJournalAutosaveController(options: {
       };
     }
 
+    if (disposed || sessionVersion !== targetSession) return false;
     inFlight = false;
-    if (disposed) return false;
 
     if (result.kind === "ok") {
       const isNew = targetEntryId === null;
@@ -291,6 +293,7 @@ export function createJournalAutosaveController(options: {
 
     loadEntry(entry) {
       clearTimers();
+      sessionVersion += 1;
       inFlight = false;
       queuedFlush = false;
       autoRetriedForRevision = -1;
@@ -372,6 +375,9 @@ export function createJournalAutosaveController(options: {
       if (!state.conflictEntry) return;
       const latest = state.conflictEntry;
       clearTimers();
+      sessionVersion += 1;
+      inFlight = false;
+      queuedFlush = false;
       currentRevision += 1;
       savedRevision = currentRevision;
       state = {

@@ -29,9 +29,9 @@ export default function UrgentHelpPage() {
 
       <div className="grid gap-8">
         <section aria-labelledby="danger-heading" className="rounded-sheet border border-urgent/40 bg-urgent-soft p-6">
-          <h2 id="danger-heading" className="flex items-center gap-2 text-h3 font-semibold text-urgent-ink">
-            <ShieldAlert className="size-6" aria-hidden="true" />
-            If you or someone else is in immediate danger
+          <h2 id="danger-heading" className="flex items-start gap-2.5 text-h3 font-semibold text-urgent-ink">
+            <ShieldAlert className="mt-0.5 size-6 shrink-0" aria-hidden="true" />
+            <span>If you or someone else is in immediate danger</span>
           </h2>
           <p className="mt-2 text-urgent-ink">
             Contact local emergency services now. If you can, tell someone near you, or move to be with other people.

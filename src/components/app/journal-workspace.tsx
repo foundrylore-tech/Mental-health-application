@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
+import { getResponseErrorMessage } from "@/lib/http-error";
 import {
   createJournalAutosaveController,
   type JournalAutosaveState,
@@ -68,7 +69,7 @@ function createApiTransport(): JournalSaveTransport {
       }
       return {
         kind: "error",
-        message: data.error || "Unable to save. Please try again.",
+        message: getResponseErrorMessage(response, data, "Unable to save. Please try again."),
         retryable: response.status >= 500 || response.status === 429,
       };
     },
@@ -98,7 +99,7 @@ function createApiTransport(): JournalSaveTransport {
       }
       return {
         kind: "error",
-        message: data.error || "Unable to save. Please try again.",
+        message: getResponseErrorMessage(response, data, "Unable to save. Please try again."),
         retryable: response.status >= 500 || response.status === 429,
       };
     },
@@ -215,7 +216,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
       error?: string;
     };
     if (!response.ok || !Array.isArray(data.entries)) {
-      throw new Error(data.error || "Could not load your journal entries.");
+      throw new Error(getResponseErrorMessage(response, data, "Could not load your journal entries."));
     }
     return { entries: data.entries, hasMore: Boolean(data.hasMore) };
   }, []);
@@ -280,7 +281,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
         return;
       }
       if (!response.ok || !data.entry) {
-        throw new Error(data.error || "Could not open this entry.");
+        throw new Error(getResponseErrorMessage(response, data, "Could not open this entry."));
       }
       setActiveEntry(data.entry);
       setMode("view");
@@ -321,8 +322,11 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
     }
   }
 
-  function finishLeavingEditor(destination: "list" | "view") {
+  function finishLeavingEditor(destination: "list" | "view", discarded = false) {
     setLeaveDialogOpen(false);
+    if (discarded) {
+      controller.loadEntry(destination === "view" ? activeEntry : null);
+    }
     if (destination === "view" && activeEntry) {
       setMode("view");
     } else {
@@ -348,7 +352,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
       const data = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
 
       if (!response.ok && response.status !== 404) {
-        throw new Error(data.error || "Could not delete this entry right now.");
+        throw new Error(getResponseErrorMessage(response, data, "Could not delete this entry right now."));
       }
 
       setEntries((prev) => prev.filter((item) => item.id !== deleteTargetId));
@@ -784,7 +788,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
                   value={editorState.title}
                   onChange={(e) => controller.setDraft({ title: e.target.value })}
                   placeholder="Title (optional)"
-                  className="min-h-12 w-full border-0 bg-transparent font-display text-h2 font-medium text-ink placeholder:text-ink-faint focus:outline-none focus-visible:outline-none"
+                  className="min-h-12 w-full rounded-control border-0 bg-transparent px-1.5 -mx-1.5 font-display text-h2 font-medium text-ink placeholder:text-ink-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
                 />
               </div>
 
@@ -800,7 +804,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
                   placeholder="Write freely. Your thoughts here are private and encrypted before storage…"
                   rows={10}
                   maxLength={50000}
-                  className="min-h-[40dvh] w-full resize-none border-0 bg-transparent text-base leading-[1.8] text-ink placeholder:text-ink-faint focus:outline-none focus-visible:outline-none sm:text-[1.0625rem]"
+                  className="min-h-[40dvh] w-full resize-none rounded-control border-0 bg-transparent px-1.5 py-1 -mx-1.5 text-base leading-[1.8] text-ink placeholder:text-ink-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60 sm:text-[1.0625rem]"
                 />
               </div>
 
@@ -895,7 +899,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
             <Button
               type="button"
               variant="ghost"
-              onClick={() => finishLeavingEditor(pendingLeaveTarget)}
+              onClick={() => finishLeavingEditor(pendingLeaveTarget, true)}
             >
               Discard changes
             </Button>

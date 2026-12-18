@@ -22,6 +22,7 @@ import {
 } from "@/lib/community/constants";
 import type { CommunityPostDTO } from "@/lib/community/server";
 import { cn } from "@/lib/cn";
+import { getResponseErrorMessage } from "@/lib/http-error";
 import { AccountWarningsBanner } from "./account-warnings-banner";
 import { BlocksDialog, ConfirmActionDialog, ReportDialog, type ReportTarget } from "./community-dialogs";
 import { CommunityPostCard } from "./community-post-card";
@@ -84,7 +85,7 @@ export function CommunityWorkspace({
       };
 
       if (!res.ok) {
-        throw new Error(data.error || "Unable to load community posts right now.");
+        throw new Error(getResponseErrorMessage(res, data, "Unable to load community posts right now."));
       }
 
       return data;
@@ -111,13 +112,18 @@ export function CommunityWorkspace({
           if (data.guidelinesConfirmed) setGuidelinesChecked(true);
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load community posts right now.");
+        const msg = err instanceof Error ? err.message : "Unable to load community posts right now.";
+        if (append) {
+          toast({ tone: "error", title: "Could not load older posts", description: msg });
+        } else {
+          setError(msg);
+        }
       } finally {
         setLoading(false);
         setLoadingMore(false);
       }
     },
-    [fetchFeedPage, selectedTopic, selectedType],
+    [fetchFeedPage, selectedTopic, selectedType, toast],
   );
 
   useEffect(() => {
@@ -291,7 +297,7 @@ export function CommunityWorkspace({
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Link
             href="/support-circles"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-control border border-lavender/35 bg-lavender-soft px-3.5 text-sm font-medium text-lavender-ink transition-colors hover:bg-lavender-soft/80"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-lavender/35 bg-lavender-soft px-3.5 text-sm font-medium text-lavender-ink transition-colors hover:bg-lavender-soft/80"
           >
             <Users className="size-4" aria-hidden="true" />
             Support Circles
@@ -464,7 +470,7 @@ export function CommunityWorkspace({
                 aria-pressed={selectedTopic === "all"}
                 onClick={() => handleSelectTopic("all")}
                 className={cn(
-                  "inline-flex min-h-10 shrink-0 items-center rounded-control border px-3.5 text-sm font-medium transition-colors",
+                  "inline-flex min-h-11 shrink-0 items-center rounded-control border px-3.5 text-sm font-medium transition-colors",
                   selectedTopic === "all"
                     ? "border-sky/40 bg-sky-soft text-sky-ink"
                     : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",
@@ -481,7 +487,7 @@ export function CommunityWorkspace({
                     aria-pressed={active}
                     onClick={() => handleSelectTopic(topic.slug)}
                     className={cn(
-                      "inline-flex min-h-10 shrink-0 items-center rounded-control border px-3.5 text-sm font-medium transition-colors",
+                      "inline-flex min-h-11 shrink-0 items-center rounded-control border px-3.5 text-sm font-medium transition-colors",
                       active
                         ? "border-sky/40 bg-sky-soft text-sky-ink"
                         : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",

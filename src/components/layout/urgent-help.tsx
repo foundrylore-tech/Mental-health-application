@@ -27,7 +27,7 @@ export function UrgentHelp({ variant = "pill", className }: UrgentHelpProps) {
       <BottomSheetTrigger
         className={cn(
           buttonVariants({ variant: "urgent", size: variant === "block" ? "md" : "sm", fullWidth: variant === "block" }),
-          variant === "pill" && "rounded-full px-3.5 sm:px-4",
+          variant === "pill" && "min-h-11 rounded-full px-3.5 sm:px-4 lg:min-h-10 lg:h-10",
           className,
         )}
       >

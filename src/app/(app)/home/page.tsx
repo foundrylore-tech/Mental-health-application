@@ -6,6 +6,7 @@ import { MoodCheckin } from "@/components/app/mood-checkin";
 import { Avatar } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { LocalTimestamp } from "@/components/ui/local-timestamp";
 import { requireUser } from "@/lib/auth/access";
 import { cn } from "@/lib/cn";
 import { getMoodChoice } from "@/lib/mood-choices";
@@ -76,10 +77,7 @@ export default async function HomePage() {
                   <div className="min-w-0">
                     <p className="font-semibold text-ink">{latestChoice.label}</p>
                     <p className="text-xs text-ink-faint">
-                      Recorded{" "}
-                      <time dateTime={latestEntry.createdAt.toISOString()}>
-                        {latestEntry.createdAt.toLocaleString()}
-                      </time>
+                      Recorded <LocalTimestamp iso={latestEntry.createdAt.toISOString()} />
                     </p>
                   </div>
                 </div>

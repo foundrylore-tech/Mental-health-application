@@ -1,7 +1,9 @@
 # KALMA — Production Readiness Checklist & Scoring Matrix (Phase 9.2)
 
-**Evaluation Date:** `2026-12-15`  
+**Evaluation Date:** `2026-12-15` *(Phase 9.2 historical baseline preserved below; superseded test counts and consolidated release status are tracked in `docs/PHASE-10-FINAL-IMPLEMENTATION-REPORT.md` as of `2026-12-17`)*  
 **Verification Taxonomy:** Every item explicitly distinguishes **`Implemented`**, **`Locally/CI Verified`**, **`Staging Verified`**, and **`Owner/External Action Pending`**. Items lacking live multi-user staging credentials, live service-role/rate-limit secrets, Cloudflare Dashboard verification, Git history metadata, or formal external legal sign-off remain unverified in staging or pending owner/external action.
+
+> **Phase 10 Reconciliation (`2026-12-17`):** Automated coverage increased from the `2026-12-15` baseline (`18` Vitest suites / `89` tests, `6` `node:test` cases) to **`20` Vitest files (`94` tests)** and **`9` `node:test` cases** (`tests/phase9-pure.node.ts` + `tests/phase10-ux-pure.node.ts`), plus static prompt-artifact hygiene guards, fail-closed `AUTH_SIGNUP_ENABLED !== "true"` enforcement in `/api/auth/sign-up`, and mobile UX/autosave/error-handling fixes. **Overall Launch Decision remains `NO-GO`** (`Closed-registration development/release candidate — ready for repository review`). See `docs/PHASE-10-FINAL-IMPLEMENTATION-REPORT.md` and `docs/PHASE-10-OWNER-RELEASE-CHECKLIST.md`.
 
 ---
 

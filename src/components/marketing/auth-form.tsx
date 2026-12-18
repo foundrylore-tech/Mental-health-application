@@ -1,11 +1,13 @@
 "use client";
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { getResponseErrorMessage } from "@/lib/http-error";
 
 const subscribeNoop = () => () => {};
 
 export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-password" | "reset-password" }) {
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
   const deletedNotice = useSyncExternalStore(
@@ -19,6 +21,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
     e.preventDefault();
     if (busy) return;
     setError("");
+    setSuccessMessage("");
     setBusy(true);
     const f = new FormData(e.currentTarget);
     const email = String(f.get("email") || "");
@@ -66,12 +69,15 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
 
       const data = (await res.json().catch(() => ({}))) as {
         message?: string;
+        error?: string;
         needsVerification?: boolean;
         redirectTo?: string;
       };
 
       if (!res.ok) {
-        setError(data.message || "We couldn't complete that request. Check your details and try again.");
+        setError(
+          getResponseErrorMessage(res, data, "We couldn't complete that request. Check your details and try again."),
+        );
         return;
       }
 
@@ -80,7 +86,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
       } else if (mode === "sign-in") {
         window.location.assign(data.redirectTo || "/home");
       } else {
-        setError(
+        setSuccessMessage(
           mode === "forgot-password"
             ? "If an account matches, password-reset instructions will be sent."
             : "Password updated. You can sign in now.",
@@ -144,7 +150,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
               <button
                 type="button"
                 onClick={() => setShow(!show)}
-                className="rounded-r-control border border-l-0 border-line-strong/60 px-3 text-sm text-ink-soft hover:bg-sunken"
+                className="min-h-12 rounded-r-control border border-l-0 border-line-strong/60 px-3 text-sm text-ink-soft hover:bg-sunken"
                 aria-label={show ? "Hide password" : "Show password"}
               >
                 {show ? "Hide" : "Show"}
@@ -166,7 +172,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
                 className="mt-1 min-h-12 w-full rounded-control border border-line-strong/60 bg-canvas px-3"
               />
             </label>
-            <label className="flex gap-2.5 text-sm text-ink-soft">
+            <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-1 text-sm text-ink-soft">
               <input type="checkbox" name="age18" required className="mt-1 size-4 shrink-0 accent-primary" />
               <span>
                 I confirm I am at least 18 years old. This is a self-declaration, not verified age assurance.
@@ -175,8 +181,14 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
           </>
         )}
 
+        {successMessage && (
+          <p role="status" className="rounded-control bg-success-soft p-3 text-sm text-success-ink">
+            {successMessage}
+          </p>
+        )}
+
         {error && (
-          <p role="status" className="rounded-control bg-primary-soft p-3 text-sm text-primary-ink">
+          <p role="alert" className="rounded-control bg-error-soft p-3 text-sm text-error-ink">
             {error}
           </p>
         )}
@@ -197,19 +209,19 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
         </button>
       </form>
 
-      <nav className="mt-5 flex flex-wrap gap-4 text-sm text-primary-ink">
+      <nav className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-primary-ink" aria-label="Account links">
         {mode !== "sign-in" && (
-          <Link href="/sign-in" className="underline underline-offset-4">
+          <Link href="/sign-in" className="inline-flex min-h-11 items-center underline underline-offset-4">
             Sign in
           </Link>
         )}
         {mode === "sign-in" && (
-          <Link href="/forgot-password" className="underline underline-offset-4">
+          <Link href="/forgot-password" className="inline-flex min-h-11 items-center underline underline-offset-4">
             Forgot password?
           </Link>
         )}
         {mode === "sign-in" && (
-          <Link href="/get-started" className="underline underline-offset-4">
+          <Link href="/get-started" className="inline-flex min-h-11 items-center underline underline-offset-4">
             Create account
           </Link>
         )}

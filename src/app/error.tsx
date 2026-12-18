@@ -10,8 +10,10 @@ import { cn } from "@/lib/cn";
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    // Log for diagnostics. Never show raw error details to people who may be distressed.
-    console.error(error);
+    // Log only non-sensitive digest for diagnostics. Never expose raw error details.
+    if (error.digest) {
+      console.error("Application error boundary digest:", error.digest);
+    }
   }, [error]);
 
   return (

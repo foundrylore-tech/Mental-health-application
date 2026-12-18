@@ -27,8 +27,13 @@ export function MindfulnessSessionView({ initialSession }: { initialSession?: st
 
   const [selectedId, setSelectedId] = useState(initial.id);
   const [minutes, setMinutes] = useState<1 | 3 | 5>(initial.defaultMinutes);
-  const [status, setStatus] = useState<"idle" | "running" | "paused" | "completed">("idle");
-  const [remainingSeconds, setRemainingSeconds] = useState(initial.defaultMinutes * 60);
+  const [{ status, remainingSeconds }, setTimerState] = useState<{
+    status: "idle" | "running" | "paused" | "completed";
+    remainingSeconds: number;
+  }>({
+    status: "idle",
+    remainingSeconds: initial.defaultMinutes * 60,
+  });
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
 
   const session = useMemo(
@@ -53,12 +58,12 @@ export function MindfulnessSessionView({ initialSession }: { initialSession?: st
   useEffect(() => {
     if (status !== "running") return;
     const id = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          setStatus("completed");
-          return 0;
+      setTimerState((prev) => {
+        if (prev.status !== "running") return prev;
+        if (prev.remainingSeconds <= 1) {
+          return { status: "completed", remainingSeconds: 0 };
         }
-        return prev - 1;
+        return { status: "running", remainingSeconds: prev.remainingSeconds - 1 };
       });
     }, 1000);
     return () => {
@@ -71,14 +76,12 @@ export function MindfulnessSessionView({ initialSession }: { initialSession?: st
     if (!found) return;
     setSelectedId(found.id);
     setMinutes(found.defaultMinutes);
-    setRemainingSeconds(found.defaultMinutes * 60);
-    setStatus("idle");
+    setTimerState({ status: "idle", remainingSeconds: found.defaultMinutes * 60 });
   }, []);
 
   const handleSelectDuration = useCallback((nextMin: 1 | 3 | 5) => {
     setMinutes(nextMin);
-    setRemainingSeconds(nextMin * 60);
-    setStatus("idle");
+    setTimerState({ status: "idle", remainingSeconds: nextMin * 60 });
   }, []);
 
   const handleToggleFavorite = useCallback((id: string, nextFav: boolean) => {
@@ -207,17 +210,17 @@ export function MindfulnessSessionView({ initialSession }: { initialSession?: st
 
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             {status === "running" ? (
-              <Button onClick={() => setStatus("paused")}>
+              <Button onClick={() => setTimerState((prev) => ({ ...prev, status: "paused" }))}>
                 <Pause className="size-4" aria-hidden="true" />
                 Pause
               </Button>
             ) : (
               <Button
                 onClick={() => {
-                  if (status === "completed") {
-                    setRemainingSeconds(minutes * 60);
-                  }
-                  setStatus("running");
+                  setTimerState((prev) => ({
+                    status: "running",
+                    remainingSeconds: prev.status === "completed" ? minutes * 60 : prev.remainingSeconds,
+                  }));
                 }}
               >
                 <Play className="size-4" aria-hidden="true" />
@@ -233,8 +236,7 @@ export function MindfulnessSessionView({ initialSession }: { initialSession?: st
               variant="secondary"
               disabled={status === "idle" && remainingSeconds === minutes * 60}
               onClick={() => {
-                setStatus("idle");
-                setRemainingSeconds(minutes * 60);
+                setTimerState({ status: "idle", remainingSeconds: minutes * 60 });
               }}
             >
               <Square className="size-4" aria-hidden="true" />
@@ -244,8 +246,7 @@ export function MindfulnessSessionView({ initialSession }: { initialSession?: st
             <Button
               variant="ghost"
               onClick={() => {
-                setRemainingSeconds(minutes * 60);
-                setStatus("running");
+                setTimerState({ status: "running", remainingSeconds: minutes * 60 });
               }}
             >
               <RotateCcw className="size-4" aria-hidden="true" />

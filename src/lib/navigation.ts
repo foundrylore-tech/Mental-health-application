@@ -58,8 +58,25 @@ export const moderationNav: AppNavItem = {
   match: ["/moderation"],
 };
 
+export const BOTTOM_NAV_MORE_MATCHES = [
+  "/more",
+  "/mood",
+  "/support-circles",
+  "/play",
+  "/challenges",
+  "/support",
+  "/moderation",
+] as const;
+
 export function isActive(pathname: string, item: AppNavItem) {
   return item.match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+export function isBottomNavItemActive(pathname: string, item: AppNavItem) {
+  if (item.href === moreNav.href) {
+    return BOTTOM_NAV_MORE_MATCHES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  }
+  return isActive(pathname, item);
 }
 
 export const publicNav = [

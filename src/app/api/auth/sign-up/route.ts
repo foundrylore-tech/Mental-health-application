@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   if (!hasSupabaseConfig()) {
     return jsonNoStore({ message: "Authentication is not configured." }, { status: 503 });
   }
-  if (getRuntimeEnv("AUTH_SIGNUP_ENABLED") === "false") {
+  if (getRuntimeEnv("AUTH_SIGNUP_ENABLED")?.trim().toLowerCase() !== "true") {
     return jsonNoStore({ message: "Registration is currently closed." }, { status: 403 });
   }
   const rl = await checkRateLimit(`auth-signup:${requestAddress(request)}`, 5, 3600);

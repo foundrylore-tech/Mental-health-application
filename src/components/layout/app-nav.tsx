@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   bottomNav,
   isActive,
+  isBottomNavItemActive,
   moderationNav,
   moreNav,
   sidebarPrimaryNav,
@@ -24,7 +25,7 @@ export function BottomNav() {
     >
       <ul className="mx-auto grid max-w-lg grid-cols-5 px-1">
         {bottomNav.map((item) => {
-          const active = isActive(pathname, item);
+          const active = isBottomNavItemActive(pathname, item);
           const Icon = item.icon;
           return (
             <li key={item.href}>

@@ -197,4 +197,74 @@ describe("journal-autosave controller", () => {
 
     controller.dispose();
   });
+
+  it("ignores stale in-flight save ok and error responses after switching entries", async () => {
+    let resolveCreate!: (val: Awaited<ReturnType<JournalSaveTransport["create"]>>) => void;
+    let resolveUpdate!: (val: Awaited<ReturnType<JournalSaveTransport["update"]>>) => void;
+
+    const create = vi.fn<JournalSaveTransport["create"]>(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+    const update = vi.fn<JournalSaveTransport["update"]>(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+    const onPersisted = vi.fn();
+
+    const controller = createJournalAutosaveController({
+      transport: { create, update },
+      debounceMs: 200,
+      onPersisted,
+    });
+
+    controller.setDraft({ title: "Old draft", content: "Old writing" });
+    const firstSave = controller.saveNow();
+
+    // User switches to another saved entry before first save resolves
+    controller.loadEntry({
+      id: "j-next",
+      title: "Entry Next",
+      content: "Existing body",
+      createdAt: "2026-12-13T09:00:00.000Z",
+      updatedAt: "2026-12-13T09:00:00.000Z",
+    });
+
+    // Resolve stale first request with ok -> must not clobber Entry Next
+    resolveCreate({
+      kind: "ok",
+      entry: {
+        id: "j-old",
+        title: "Old draft",
+        content: "Old writing",
+        createdAt: "2026-12-13T10:00:00.000Z",
+        updatedAt: "2026-12-13T10:00:00.000Z",
+      },
+    });
+    expect(await firstSave).toBe(false);
+    expect(onPersisted).not.toHaveBeenCalled();
+    expect(controller.getState().entryId).toBe("j-next");
+    expect(controller.getState().status).toBe("saved");
+
+    // Start editing Entry Next and trigger an update, then clear via loadEntry(null)
+    controller.setDraft({ content: "Updated body" });
+    const secondSave = controller.saveNow();
+    controller.loadEntry(null);
+
+    // Resolve stale error -> must not put blank editor into error state
+    resolveUpdate({
+      kind: "error",
+      message: "Network timeout",
+      retryable: true,
+    });
+    expect(await secondSave).toBe(false);
+    expect(controller.getState().status).toBe("idle");
+    expect(controller.getState().errorMessage).toBe("");
+
+    controller.dispose();
+  });
 });

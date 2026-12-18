@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
+import { getResponseErrorMessage } from "@/lib/http-error";
 import { getMoodChoice, moodChoices } from "@/lib/mood-choices";
 import type { MoodValue } from "@/db/modules/mood-entries";
 
@@ -38,7 +39,7 @@ export function MoodCheckin({ onSaved }: { onSaved?: (entry: SavedMoodEntry) => 
         body: JSON.stringify({ mood: selected }),
       });
       const d = (await r.json().catch(() => ({}))) as { error?: string; entry?: SavedMoodEntry };
-      if (!r.ok) throw new Error(d.error || "Please try again.");
+      if (!r.ok) throw new Error(getResponseErrorMessage(r, d, "Please try again."));
       setSavedMood(selected);
       setMessage("Your check-in has been saved privately.");
       if (d.entry) onSaved?.(d.entry);

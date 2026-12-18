@@ -553,7 +553,9 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
         reviewedAt: null,
       },
     ]);
-    expect(text).not.toContain("u2");
+    expect(text).not.toContain('"u99"');
+    expect(parsed.communityActivity.reportsSubmitted[1]).not.toHaveProperty("targetId");
+    expect(parsed.communityActivity.reportsSubmitted[1]?.targetHandle).toBe("other_peer");
     expect(parsed.supportCirclesActivity.memberships[0]?.name).toBe("Quiet Circle");
     expect(parsed.supportCirclesActivity.invitationsReceived[0]?.circleName).toBe("Quiet Circle");
   });

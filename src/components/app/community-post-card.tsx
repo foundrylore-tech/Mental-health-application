@@ -348,7 +348,7 @@ export function CommunityPostCard({
             <button
               type="button"
               aria-label={`More options for post by ${post.authorHandle}`}
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-sunken hover:text-ink"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-sunken hover:text-ink"
             >
               <MoreHorizontal className="size-5" aria-hidden="true" />
             </button>
@@ -484,7 +484,7 @@ export function CommunityPostCard({
                 disabled={reactingType !== null}
                 onClick={() => handleToggleReaction(reaction.value)}
                 className={cn(
-                  "inline-flex min-h-10 items-center gap-1.5 rounded-control px-3 text-xs font-medium transition-colors",
+                  "inline-flex min-h-11 items-center gap-1.5 rounded-control px-3 text-xs font-medium transition-colors",
                   active
                     ? "bg-sky-soft text-sky-ink"
                     : "text-ink-soft hover:bg-sunken hover:text-ink",
@@ -503,7 +503,7 @@ export function CommunityPostCard({
           aria-expanded={commentsOpen}
           onClick={handleToggleComments}
           className={cn(
-            "inline-flex min-h-10 items-center gap-1.5 rounded-control px-3 text-xs font-medium transition-colors",
+            "inline-flex min-h-11 items-center gap-1.5 rounded-control px-3 text-xs font-medium transition-colors",
             commentsOpen ? "bg-sunken text-ink" : "text-ink-soft hover:bg-sunken hover:text-ink",
           )}
         >

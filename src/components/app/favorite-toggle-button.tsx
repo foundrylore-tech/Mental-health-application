@@ -55,7 +55,7 @@ export function FavoriteToggleButton({
       aria-label={isFavorite ? `Remove ${activityTitle} from favorites` : `Save ${activityTitle} to favorites`}
       disabled={pending}
       className={cn(
-        "inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-control border px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+        "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-control border px-3 text-xs font-medium whitespace-nowrap transition-colors",
         "disabled:pointer-events-none disabled:opacity-55",
         isFavorite
           ? "border-apricot/45 bg-apricot-soft text-apricot-ink"

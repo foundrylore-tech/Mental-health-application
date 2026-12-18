@@ -38,6 +38,7 @@ export function SoundscapePlayer({ initialSound }: { initialSound?: string }) {
   const [timerMinutes, setTimerMinutes] = useState<number>(10);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(10 * 60);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [timerNotice, setTimerNotice] = useState<string | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
 
   const selectedSound = useMemo(
@@ -74,23 +75,33 @@ export function SoundscapePlayer({ initialSound }: { initialSound?: string }) {
     };
   }, []);
 
-  const handleStop = useCallback(async () => {
-    setPlayState("stopped");
-    setRemainingSeconds(timerMinutes > 0 ? timerMinutes * 60 : 0);
-    await engineRef.current?.stop();
-  }, [timerMinutes]);
+  const remainingSecondsRef = useRef(remainingSeconds);
+  useEffect(() => {
+    remainingSecondsRef.current = remainingSeconds;
+  }, [remainingSeconds]);
+
+  const handleStop = useCallback(
+    async (reason: "manual" | "timer" = "manual") => {
+      setPlayState("stopped");
+      setRemainingSeconds(timerMinutes > 0 ? timerMinutes * 60 : 0);
+      setTimerNotice(reason === "timer" ? "Soft timer finished and faded out gently." : null);
+      await engineRef.current?.stop();
+    },
+    [timerMinutes],
+  );
 
   // Countdown session timer when playing with an active timer
   useEffect(() => {
     if (playState !== "playing" || timerMinutes === 0) return;
+    const deadlineMs = Date.now() + Math.max(1, remainingSecondsRef.current) * 1000;
     const id = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          void handleStop();
-          return 0;
-        }
-        return prev - 1;
-      });
+      const nextRemaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      if (nextRemaining <= 0) {
+        window.clearInterval(id);
+        void handleStop("timer");
+      } else {
+        setRemainingSeconds(nextRemaining);
+      }
     }, 1000);
     return () => {
       window.clearInterval(id);
@@ -100,6 +111,7 @@ export function SoundscapePlayer({ initialSound }: { initialSound?: string }) {
   const handlePlaySound = useCallback(
     async (soundId: SoundscapeId) => {
       setAudioError(null);
+      setTimerNotice(null);
       setSelectedId(soundId);
       if (!engineRef.current) {
         engineRef.current = new KalmaSoundEngine();
@@ -187,6 +199,10 @@ export function SoundscapePlayer({ initialSound }: { initialSound?: string }) {
       {audioError ? (
         <Alert tone="error" className="mb-5" title="Playback paused">
           {audioError}
+        </Alert>
+      ) : timerNotice ? (
+        <Alert tone="info" className="mb-5" title="Session timer complete">
+          {timerNotice}
         </Alert>
       ) : null}
 

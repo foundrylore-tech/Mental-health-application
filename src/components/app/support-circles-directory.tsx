@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
+import { getResponseErrorMessage } from "@/lib/http-error";
 import {
   CIRCLE_TOPICS,
   getCircleRetentionDisclosure,
@@ -136,6 +137,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [invitationsError, setInvitationsError] = useState<string | null>(null);
 
   const [selectedTopic, setSelectedTopic] = useState<CircleTopicSlug | "all">("all");
   const [selectedJoinPolicy, setSelectedJoinPolicy] = useState<CircleJoinPolicy | "all">("all");
@@ -170,12 +172,13 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
         error?: string;
       };
       if (!dirRes.ok) {
-        throw new Error(dirJson.error || "Unable to load Support Circles right now.");
+        throw new Error(getResponseErrorMessage(dirRes, dirJson, "Unable to load Support Circles right now."));
       }
 
       const invJson = (await invRes.json().catch(() => ({}))) as {
         invitations?: ViewerCircleInvitationDTO[];
         notifications?: CircleNotificationDTO[];
+        error?: string;
       };
 
       return {
@@ -183,6 +186,9 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
         myCircles: dirJson.myCircles ?? [],
         hasMore: Boolean(dirJson.hasMore),
         invitations: invRes.ok ? (invJson.invitations ?? []) : [],
+        invitationsError: invRes.ok
+          ? null
+          : getResponseErrorMessage(invRes, invJson, "Unable to load your invitations right now."),
         notifications: invRes.ok ? (invJson.notifications ?? dirJson.notifications ?? []) : (dirJson.notifications ?? []),
       };
     },
@@ -195,6 +201,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
       else {
         setLoading(true);
         setError(null);
+        setInvitationsError(null);
       }
 
       try {
@@ -202,16 +209,22 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
         setDirectory((prev) => (append ? [...prev, ...res.directory] : res.directory));
         setMyCircles(res.myCircles);
         setInvitations(res.invitations);
+        setInvitationsError(res.invitationsError);
         setNotifications(res.notifications);
         setHasMore(res.hasMore);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load Support Circles right now.");
+        const msg = err instanceof Error ? err.message : "Unable to load Support Circles right now.";
+        if (append) {
+          toast({ tone: "error", title: "Could not load more circles", description: msg });
+        } else {
+          setError(msg);
+        }
       } finally {
         setLoading(false);
         setLoadingMore(false);
       }
     },
-    [fetchDirectory, selectedJoinPolicy, selectedTopic, searchQuery],
+    [fetchDirectory, selectedJoinPolicy, selectedTopic, searchQuery, toast],
   );
 
   useEffect(() => {
@@ -222,6 +235,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
         setDirectory(res.directory);
         setMyCircles(res.myCircles);
         setInvitations(res.invitations);
+        setInvitationsError(res.invitationsError);
         setNotifications(res.notifications);
         setHasMore(res.hasMore);
         setError(null);
@@ -346,7 +360,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
                   {item.circleId ? (
                     <Link
                       href={`/support-circles/${item.circleId}`}
-                      className="text-xs font-semibold text-lavender-ink underline underline-offset-2"
+                      className="inline-flex min-h-11 items-center px-2 text-xs font-semibold text-lavender-ink underline underline-offset-2"
                     >
                       Open
                     </Link>
@@ -425,7 +439,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
                 aria-pressed={selectedTopic === "all"}
                 onClick={() => setSelectedTopic("all")}
                 className={cn(
-                  "inline-flex min-h-10 shrink-0 items-center rounded-control border px-3.5 text-sm font-medium transition-colors",
+                  "inline-flex min-h-11 shrink-0 items-center rounded-control border px-3.5 text-sm font-medium transition-colors",
                   selectedTopic === "all"
                     ? "border-lavender/40 bg-lavender-soft text-lavender-ink"
                     : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",
@@ -442,7 +456,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
                     aria-pressed={active}
                     onClick={() => setSelectedTopic(t.slug)}
                     className={cn(
-                      "inline-flex min-h-10 shrink-0 items-center rounded-control border px-3.5 text-sm font-medium transition-colors",
+                      "inline-flex min-h-11 shrink-0 items-center rounded-control border px-3.5 text-sm font-medium transition-colors",
                       active
                         ? "border-lavender/40 bg-lavender-soft text-lavender-ink"
                         : "border-line bg-surface text-ink-soft hover:bg-sunken hover:text-ink",
@@ -581,7 +595,16 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
         </TabsContent>
 
         <TabsContent value="invites" className="mt-5">
-          {invitations.length === 0 ? (
+          {invitationsError ? (
+            <Alert tone="error" title="Could not load invitations">
+              <p>{invitationsError}</p>
+              <div className="mt-3">
+                <Button size="sm" variant="secondary" onClick={() => void reloadAll(0, false)}>
+                  Try again
+                </Button>
+              </div>
+            </Alert>
+          ) : invitations.length === 0 ? (
             <EmptyState
               tone="lavender"
               icon={<Lock />}

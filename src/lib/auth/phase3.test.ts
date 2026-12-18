@@ -135,6 +135,15 @@ describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () 
   });
 
   it("sets Supabase emailRedirectTo and reset redirectTo to the current app origin and enforces signup controls", async () => {
+    const unsetClosed = await signUpPost(
+      new Request("http://localhost:3000/api/auth/sign-up", {
+        method: "POST",
+        body: JSON.stringify({ email: "a@example.com", password: "longpassword123", age18: true }),
+      }),
+    );
+    expect(unsetClosed.status).toBe(403);
+    expect(state.signUpCalls).toHaveLength(0);
+
     vi.stubEnv("AUTH_SIGNUP_ENABLED", "false");
     const closed = await signUpPost(
       new Request("http://localhost:3000/api/auth/sign-up", {
@@ -143,6 +152,7 @@ describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () 
       }),
     );
     expect(closed.status).toBe(403);
+    expect(state.signUpCalls).toHaveLength(0);
 
     vi.stubEnv("AUTH_SIGNUP_ENABLED", "true");
     const ok = await signUpPost(

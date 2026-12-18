@@ -25,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
+import { getResponseErrorMessage } from "@/lib/http-error";
 import type { CommunityPostType } from "@/lib/community/constants";
 import {
   CIRCLE_CONTENT_WARNING_MAX_LENGTH,
@@ -68,6 +69,8 @@ export function SupportCircleWorkspace({
   const [loading, setLoading] = useState(true);
   const [loadingMorePosts, setLoadingMorePosts] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [postsError, setPostsError] = useState<string | null>(null);
+  const [membersError, setMembersError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"discussions" | "members" | "guidelines" | "moderation">(
     "discussions",
   );
@@ -102,7 +105,7 @@ export function SupportCircleWorkspace({
         error?: string;
       };
       if (!detailRes.ok || !detailJson.circle) {
-        throw new Error(detailJson.error || "Support circle not found or unavailable.");
+        throw new Error(getResponseErrorMessage(detailRes, detailJson, "Support circle not found or unavailable."));
       }
 
       const detail = detailJson.circle;
@@ -111,9 +114,11 @@ export function SupportCircleWorkspace({
           circle: detail,
           posts: [] as CirclePostDTO[],
           hasMorePosts: false,
+          postsError: null as string | null,
           members: [] as CircleMemberDTO[],
           pendingRequests: [] as CirclePendingRequestDTO[],
           pendingInvitations: [] as CircleInvitationManagerDTO[],
+          membersError: null as string | null,
         };
       }
 
@@ -128,20 +133,28 @@ export function SupportCircleWorkspace({
       const postsJson = (await postsRes.json().catch(() => ({}))) as {
         posts?: CirclePostDTO[];
         hasMore?: boolean;
+        error?: string;
       };
       const membersJson = (await membersRes.json().catch(() => ({}))) as {
         members?: CircleMemberDTO[];
         pendingRequests?: CirclePendingRequestDTO[];
         pendingInvitations?: CircleInvitationManagerDTO[];
+        error?: string;
       };
 
       return {
         circle: detail,
         posts: postsRes.ok ? (postsJson.posts ?? []) : [],
         hasMorePosts: postsRes.ok ? Boolean(postsJson.hasMore) : false,
+        postsError: postsRes.ok
+          ? null
+          : getResponseErrorMessage(postsRes, postsJson, "Unable to load circle discussions right now."),
         members: membersRes.ok ? (membersJson.members ?? []) : [],
         pendingRequests: membersRes.ok ? (membersJson.pendingRequests ?? []) : [],
         pendingInvitations: membersRes.ok ? (membersJson.pendingInvitations ?? []) : [],
+        membersError: membersRes.ok
+          ? null
+          : getResponseErrorMessage(membersRes, membersJson, "Unable to load circle members right now."),
       };
     },
     [circleId],
@@ -154,9 +167,11 @@ export function SupportCircleWorkspace({
       setCircle(bundle.circle);
       setPosts(bundle.posts);
       setHasMorePosts(bundle.hasMorePosts);
+      setPostsError(bundle.postsError);
       setMembers(bundle.members);
       setPendingRequests(bundle.pendingRequests);
       setPendingInvitations(bundle.pendingInvitations);
+      setMembersError(bundle.membersError);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load this Support Circle.");
     } finally {
@@ -172,9 +187,11 @@ export function SupportCircleWorkspace({
         setCircle(bundle.circle);
         setPosts(bundle.posts);
         setHasMorePosts(bundle.hasMorePosts);
+        setPostsError(bundle.postsError);
         setMembers(bundle.members);
         setPendingRequests(bundle.pendingRequests);
         setPendingInvitations(bundle.pendingInvitations);
+        setMembersError(bundle.membersError);
         setError(null);
         setLoading(false);
       })
@@ -200,7 +217,7 @@ export function SupportCircleWorkspace({
       });
       const data = (await res.json().catch(() => ({}))) as { status?: string; error?: string };
       if (!res.ok) {
-        setJoinError(data.error || "Could not join this Support Circle.");
+        setJoinError(getResponseErrorMessage(res, data, "Could not join this Support Circle."));
         setJoining(false);
         return;
       }
@@ -245,7 +262,7 @@ export function SupportCircleWorkspace({
       });
       const data = (await res.json().catch(() => ({}))) as { post?: CirclePostDTO; error?: string };
       if (!res.ok || !data.post) {
-        setPostError(data.error || "Unable to publish post right now.");
+        setPostError(getResponseErrorMessage(res, data, "Unable to publish post right now."));
         setPosting(false);
         return;
       }
@@ -276,11 +293,27 @@ export function SupportCircleWorkspace({
       });
       if (selectedPostType !== "all") params.set("postType", selectedPostType);
       const res = await fetch(`/api/support-circles/${encodeURIComponent(circle.id)}/posts?${params.toString()}`);
-      const data = (await res.json().catch(() => ({}))) as { posts?: CirclePostDTO[]; hasMore?: boolean };
-      if (res.ok) {
-        setPosts((prev) => [...prev, ...(data.posts ?? [])]);
-        setHasMorePosts(Boolean(data.hasMore));
+      const data = (await res.json().catch(() => ({}))) as {
+        posts?: CirclePostDTO[];
+        hasMore?: boolean;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Could not load earlier posts",
+          description: getResponseErrorMessage(res, data, "Please try again in a moment."),
+        });
+        return;
       }
+      setPosts((prev) => [...prev, ...(data.posts ?? [])]);
+      setHasMorePosts(Boolean(data.hasMore));
+    } catch {
+      toast({
+        tone: "error",
+        title: "Could not load earlier posts",
+        description: "Please check your connection and try again.",
+      });
     } finally {
       setLoadingMorePosts(false);
     }
@@ -672,7 +705,16 @@ export function SupportCircleWorkspace({
               ))}
             </div>
 
-            {posts.length === 0 ? (
+            {postsError ? (
+              <Alert tone="error" title="Could not load circle discussions">
+                <p>{postsError}</p>
+                <div className="mt-3">
+                  <Button size="sm" variant="secondary" onClick={() => void reloadAll()}>
+                    Try again
+                  </Button>
+                </div>
+              </Alert>
+            ) : posts.length === 0 ? (
               <EmptyState
                 tone="lavender"
                 icon={<MessageSquare />}
@@ -706,6 +748,16 @@ export function SupportCircleWorkspace({
           </TabsContent>
 
           <TabsContent value="members" className="mt-5">
+            {membersError ? (
+              <Alert tone="error" title="Could not load circle members" className="mb-4">
+                <p>{membersError}</p>
+                <div className="mt-3">
+                  <Button size="sm" variant="secondary" onClick={() => void reloadAll()}>
+                    Try again
+                  </Button>
+                </div>
+              </Alert>
+            ) : null}
             <SupportCircleMembersPanel
               circle={circle}
               members={members}

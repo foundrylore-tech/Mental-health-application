@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import type { MoodValue } from "@/db/modules/mood-entries";
 import { cn } from "@/lib/cn";
+import { getResponseErrorMessage } from "@/lib/http-error";
 
 const PAGE_SIZE = 25;
 const RANGES = [7, 30, 90] as const;
@@ -28,8 +29,10 @@ export default function MoodPage() {
 
   const fetchEntries = useCallback(async (offset: number) => {
     const r = await fetch(`/api/mood-entries?days=${days}&limit=${PAGE_SIZE + 1}&offset=${offset}`);
-    if (!r.ok) throw new Error("Your history could not be loaded. Please try again.");
-    const d = (await r.json()) as { entries: SavedMoodEntry[] };
+    const d = (await r.json().catch(() => ({}))) as { entries?: SavedMoodEntry[]; error?: string };
+    if (!r.ok || !Array.isArray(d.entries)) {
+      throw new Error(getResponseErrorMessage(r, d, "Your history could not be loaded. Please try again."));
+    }
     const more = d.entries.length > PAGE_SIZE;
     const pageItems = more ? d.entries.slice(0, PAGE_SIZE) : d.entries;
     return { pageItems, more };
@@ -84,7 +87,9 @@ export default function MoodPage() {
         body: JSON.stringify({ id, mood: editMood }),
       });
       const d = (await r.json().catch(() => ({}))) as { error?: string; entry?: SavedMoodEntry };
-      if (!r.ok || !d.entry) throw new Error(d.error || "Could not update this check-in.");
+      if (!r.ok || !d.entry) {
+        throw new Error(getResponseErrorMessage(r, d, "Could not update this check-in."));
+      }
       setEntries((prev) => prev.map((item) => (item.id === id ? d.entry! : item)));
       setEditingId("");
       setFeedback("Check-in updated.");
@@ -102,7 +107,10 @@ export default function MoodPage() {
     setFeedback("");
     try {
       const r = await fetch(`/api/mood-entries?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!r.ok && r.status !== 404) throw new Error("Could not delete this check-in.");
+      const d = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok && r.status !== 404) {
+        throw new Error(getResponseErrorMessage(r, d, "Could not delete this check-in."));
+      }
       setConfirmDeleteId("");
       setEntries((prev) => prev.filter((item) => item.id !== id));
       setFeedback("Check-in removed.");
@@ -269,7 +277,7 @@ export default function MoodPage() {
                                 aria-pressed={editMood === choice.value}
                                 onClick={() => setEditMood(choice.value)}
                                 className={cn(
-                                  "min-h-10 rounded-control border px-3 text-xs font-medium transition-colors",
+                                  "min-h-11 rounded-control border px-3 text-xs font-medium transition-colors",
                                   editMood === choice.value
                                     ? choice.selectedClass
                                     : "border-line-strong/50 bg-surface text-ink-soft hover:bg-sunken",
