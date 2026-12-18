@@ -9,6 +9,7 @@ import {
   isHighImpactGlobalCircleAction,
   isHighImpactLocalCircleAction,
   mapModerationRpcErrorStatus,
+  moderationErrorMessage,
   validateCommunityModerationPayload,
   validateGlobalCircleModerationPayload,
   validateLocalCircleModerationPayload,
@@ -83,6 +84,28 @@ describe("moderation-helpers", () => {
         targetStatus: "hidden",
       }),
     ).toEqual([{ value: "restore_content", label: "Restore hidden reply" }]);
+  });
+
+  it("does not offer hiding or restoring removed or deleted content", () => {
+    for (const targetStatus of ["removed", "deleted"]) {
+      const common = { targetStatus, reportStatus: "pending" as const };
+      const actions = [
+        ...getCommunityReportActions({ ...common, targetType: "post" }),
+        ...getCommunityReportActions({ ...common, targetType: "comment" }),
+        ...getLocalCircleReportActions({ ...common, targetType: "circle_post", escalatedToGlobal: false }),
+        ...getLocalCircleReportActions({ ...common, targetType: "circle_comment", escalatedToGlobal: false }),
+      ];
+      expect(actions.some(({ value }) => ["hide_post", "hide_comment", "restore_content", "remove_content"].includes(value))).toBe(false);
+      expect(actions.some(({ value }) => value === "dismiss_report")).toBe(true);
+    }
+  });
+
+  it("uses fixed public messages for recognized moderation errors", () => {
+    for (const text of ["Invalid", "Forbidden", "Not found", "Already removed"]) {
+      const status = mapModerationRpcErrorStatus(text + " private-canary");
+      if (status === 500) throw new Error("Expected mapped status");
+      expect(moderationErrorMessage(status)).not.toContain("private-canary");
+    }
   });
 
   it("flags high-impact actions and maps RPC errors cleanly", () => {

@@ -163,7 +163,7 @@ export function getCommunityReportActions(params: {
   if (targetType === "post") {
     if (targetStatus === "hidden") {
       options.push({ value: "restore_content", label: "Restore hidden post" });
-    } else if (!closed) {
+    } else if (!closed && targetStatus !== "removed" && targetStatus !== "deleted") {
       options.push({ value: "hide_post", label: "Hide post" });
     }
     if (!closed && targetStatus !== "removed" && targetStatus !== "deleted") {
@@ -174,7 +174,7 @@ export function getCommunityReportActions(params: {
   if (targetType === "comment") {
     if (targetStatus === "hidden") {
       options.push({ value: "restore_content", label: "Restore hidden reply" });
-    } else if (!closed) {
+    } else if (!closed && targetStatus !== "removed" && targetStatus !== "deleted") {
       options.push({ value: "hide_comment", label: "Hide reply" });
     }
     if (!closed && targetStatus !== "removed" && targetStatus !== "deleted") {
@@ -238,7 +238,7 @@ export function getLocalCircleReportActions(params: {
   if (targetType === "circle_post") {
     if (targetStatus === "hidden") {
       options.push({ value: "restore_content", label: "Restore hidden post" });
-    } else if (!closed) {
+    } else if (!closed && targetStatus !== "removed" && targetStatus !== "deleted") {
       options.push({ value: "hide_post", label: "Hide post from circle" });
     }
     if (!closed && targetStatus !== "removed" && targetStatus !== "deleted") {
@@ -249,7 +249,7 @@ export function getLocalCircleReportActions(params: {
   if (targetType === "circle_comment") {
     if (targetStatus === "hidden") {
       options.push({ value: "restore_content", label: "Restore hidden reply" });
-    } else if (!closed) {
+    } else if (!closed && targetStatus !== "removed" && targetStatus !== "deleted") {
       options.push({ value: "hide_comment", label: "Hide reply from circle" });
     }
     if (!closed && targetStatus !== "removed" && targetStatus !== "deleted") {
@@ -294,4 +294,13 @@ export function mapModerationRpcErrorStatus(message: string): 400 | 403 | 404 | 
     return 400;
   }
   return 500;
+}
+
+export function moderationErrorMessage(status: 400 | 403 | 404 | 409): string {
+  switch (status) {
+    case 400: return "Check the action and its target, then try again.";
+    case 403: return "You do not have permission to perform this action.";
+    case 404: return "This report or item could not be found.";
+    case 409: return "This item has already changed. Refresh before trying again.";
+  }
 }
