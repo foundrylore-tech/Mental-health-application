@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, BookHeart, Lock, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { useNavigationGuard } from "@/components/layout/navigation-guard";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
 import { getResponseErrorMessage } from "@/lib/http-error";
+import { getLeaveDialogCopy, hasUnsavedJournalWork, type LeaveDestination } from "@/lib/navigation-guard";
 import {
   createJournalAutosaveController,
   type JournalAutosaveState,
@@ -52,21 +55,68 @@ function displayTitle(title: string): string {
   return title.trim().length > 0 ? title.trim() : "Untitled reflection";
 }
 
+function isValidJournalEntryPayload(value: unknown): value is JournalEntryDetail & { preview?: string } {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.id === "string" &&
+    entry.id.length > 0 &&
+    typeof entry.title === "string" &&
+    typeof entry.content === "string" &&
+    typeof entry.createdAt === "string" &&
+    typeof entry.updatedAt === "string"
+  );
+}
+
 function createApiTransport(): JournalSaveTransport {
   return {
-    async create({ title, content }) {
+    async create({ title, content, clientRequestId }) {
       const response = await fetch("/api/journal-entries", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, content }),
+        body: JSON.stringify({
+          title,
+          content,
+          ...(clientRequestId ? { clientRequestId } : {}),
+        }),
       });
-      const data = (await response.json().catch(() => ({}))) as {
-        entry?: JournalEntryDetail & { preview?: string };
+      let data: {
+        entry?: unknown;
+        code?: string;
         error?: string;
-      };
-      if (response.ok && data.entry) {
-        return { kind: "ok", entry: data.entry };
+      } | null = null;
+      try {
+        data = (await response.json()) as {
+          entry?: unknown;
+          code?: string;
+          error?: string;
+        };
+      } catch {
+        data = null;
       }
+
+      if (response.ok) {
+        if (data && isValidJournalEntryPayload(data.entry)) {
+          return { kind: "ok", entry: data.entry };
+        }
+        return {
+          kind: "error",
+          message: "Unable to confirm the save right now. Retrying will safely check for duplicates.",
+          retryable: true,
+        };
+      }
+
+      if (response.status === 409 && data?.code === "CREATE_CONFLICT") {
+        return {
+          kind: "error",
+          code: "CREATE_CONFLICT",
+          message:
+            data.error ||
+            "A different reflection has already been saved for this request. Review your journal or start a new entry.",
+          retryable: false,
+        };
+      }
+
       return {
         kind: "error",
         message: getResponseErrorMessage(response, data, "Unable to save. Please try again."),
@@ -79,16 +129,35 @@ function createApiTransport(): JournalSaveTransport {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id, title, content, expectedUpdatedAt }),
       });
-      const data = (await response.json().catch(() => ({}))) as {
-        entry?: JournalEntryDetail & { preview?: string };
-        latestEntry?: JournalEntryDetail;
+      let data: {
+        entry?: unknown;
+        latestEntry?: unknown;
         code?: string;
         error?: string;
-      };
-      if (response.ok && data.entry) {
-        return { kind: "ok", entry: data.entry };
+      } | null = null;
+      try {
+        data = (await response.json()) as {
+          entry?: unknown;
+          latestEntry?: unknown;
+          code?: string;
+          error?: string;
+        };
+      } catch {
+        data = null;
       }
-      if (response.status === 409 && data.latestEntry) {
+
+      if (response.ok) {
+        if (data && isValidJournalEntryPayload(data.entry)) {
+          return { kind: "ok", entry: data.entry };
+        }
+        return {
+          kind: "error",
+          message: "Unable to confirm the save right now. Please try again.",
+          retryable: true,
+        };
+      }
+
+      if (response.status === 409 && data && isValidJournalEntryPayload(data.latestEntry)) {
         return {
           kind: "conflict",
           message:
@@ -129,10 +198,20 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
+  const router = useRouter();
+  const navigationGuard = useNavigationGuard();
+
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
-  const [pendingLeaveTarget, setPendingLeaveTarget] = useState<"list" | "view">("list");
+  const [pendingLeaveDestination, setPendingLeaveDestination] = useState<LeaveDestination | null>(null);
+  const [leavingBusy, setLeavingBusy] = useState(false);
+  const [leaveDialogFeedback, setLeaveDialogFeedback] = useState("");
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const returnFocusElRef = useRef<HTMLElement | null>(null);
+  const closingActionRef = useRef<"stay" | "leave">("stay");
+  const leavingBusyRef = useRef(false);
+  const leaveDialogOpenRef = useRef(false);
+  const unsavedWorkRef = useRef(false);
 
   const upsertSummary = useCallback((saved: JournalEntryDetail & { preview?: string }) => {
     const fallbackPreview =
@@ -180,6 +259,21 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
 
   const [editorState, setEditorState] = useState<JournalAutosaveState>(() => controller.getState());
 
+  const unsavedWork = hasUnsavedJournalWork({
+    mode,
+    dirty: editorState.dirty,
+    status: editorState.status,
+  });
+
+  useEffect(() => {
+    unsavedWorkRef.current = unsavedWork;
+    navigationGuard.setHasUnsavedChanges(unsavedWork);
+  }, [navigationGuard, unsavedWork]);
+
+  useEffect(() => {
+    leaveDialogOpenRef.current = leaveDialogOpen;
+  }, [leaveDialogOpen]);
+
   useEffect(() => {
     const unsubscribe = controller.subscribe(setEditorState);
     return () => {
@@ -188,16 +282,51 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
     };
   }, [controller]);
 
-  // Warn before closing or refreshing browser tab when unsaved reflections exist in memory.
+  const openLeaveGuard = useCallback((destination: LeaveDestination, triggerElement?: HTMLElement | null) => {
+    if (leaveDialogOpenRef.current || leavingBusyRef.current) {
+      return;
+    }
+    const activeEl =
+      triggerElement ?? (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+    returnFocusElRef.current = activeEl;
+    closingActionRef.current = "stay";
+    setPendingLeaveDestination(destination);
+    setLeaveDialogFeedback("");
+    setLeaveDialogOpen(true);
+  }, []);
+
   useEffect(() => {
-    if (mode !== "edit" || !editorState.dirty) return;
+    return navigationGuard.registerGuard({
+      isDirty: () => unsavedWorkRef.current,
+      requestNavigation: (href, triggerEl) => {
+        openLeaveGuard({ kind: "route", href }, triggerEl);
+      },
+      clearPrivateState: () => {
+        controller.dispose();
+        setEntries([]);
+        setActiveEntry(null);
+        setDeleteTargetId(null);
+        setDeleteDialogOpen(false);
+        setLeaveDialogOpen(false);
+        setPendingLeaveDestination(null);
+        setLeaveDialogFeedback("");
+        leavingBusyRef.current = false;
+        setLeavingBusy(false);
+        setMode("list");
+      },
+    });
+  }, [controller, navigationGuard, openLeaveGuard]);
+
+  // Warn before closing or refreshing browser tab when any protected unsaved writing exists in memory.
+  useEffect(() => {
+    if (!unsavedWork) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [mode, editorState.dirty]);
+  }, [unsavedWork]);
 
   // Gently resize textarea height to fit long-form reflections without internal scroll traps.
   useEffect(() => {
@@ -263,7 +392,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
     };
   }, [encryptionConfigured, requestEntriesPage]);
 
-  async function openEntry(id: string) {
+  async function performOpenEntry(id: string) {
     if (loadingEntryId) return;
     setLoadingEntryId(id);
     setEntryError("");
@@ -292,13 +421,29 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
     }
   }
 
-  function startNewEntry() {
+  function openEntry(id: string, triggerElement?: HTMLElement | null) {
+    if (unsavedWorkRef.current) {
+      openLeaveGuard({ kind: "open-entry", id }, triggerElement);
+      return;
+    }
+    void performOpenEntry(id);
+  }
+
+  function performStartNewEntry() {
     setListFeedback("");
     setEntryError("");
     setActiveEntry(null);
     setPromptsOpen(false);
     controller.loadEntry(null);
     setMode("edit");
+  }
+
+  function startNewEntry(triggerElement?: HTMLElement | null) {
+    if (unsavedWorkRef.current) {
+      openLeaveGuard({ kind: "new-entry" }, triggerElement);
+      return;
+    }
+    performStartNewEntry();
   }
 
   function startEditingEntry(entry: JournalEntryDetail) {
@@ -309,10 +454,9 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
     setMode("edit");
   }
 
-  function requestLeaveEditor(destination: "list" | "view") {
-    if (editorState.dirty && editorState.status !== "saved") {
-      setPendingLeaveTarget(destination);
-      setLeaveDialogOpen(true);
+  function requestLeaveEditor(destination: "list" | "view", triggerElement?: HTMLElement | null) {
+    if (unsavedWorkRef.current) {
+      openLeaveGuard({ kind: "editor", mode: destination }, triggerElement);
       return;
     }
     if (destination === "view" && editorState.entryId && activeEntry) {
@@ -322,15 +466,102 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
     }
   }
 
-  function finishLeavingEditor(destination: "list" | "view", discarded = false) {
-    setLeaveDialogOpen(false);
+  function executeDestination(destination: LeaveDestination | null, discarded: boolean) {
+    const dest = destination ?? { kind: "editor" as const, mode: "list" as const };
     if (discarded) {
-      controller.loadEntry(destination === "view" ? activeEntry : null);
+      controller.loadEntry(dest.kind === "editor" && dest.mode === "view" ? activeEntry : null);
     }
-    if (destination === "view" && activeEntry) {
+
+    if (dest.kind === "route") {
+      router.push(dest.href);
+      return;
+    }
+    if (dest.kind === "new-entry") {
+      performStartNewEntry();
+      return;
+    }
+    if (dest.kind === "open-entry") {
+      void performOpenEntry(dest.id);
+      return;
+    }
+    if (dest.mode === "view" && activeEntry) {
       setMode("view");
     } else {
       setMode("list");
+    }
+  }
+
+  function cancelLeaveDialog() {
+    if (leavingBusyRef.current) return;
+    closingActionRef.current = "stay";
+    setLeaveDialogOpen(false);
+    setPendingLeaveDestination(null);
+    setLeaveDialogFeedback("");
+  }
+
+  function discardAndLeave() {
+    if (leavingBusyRef.current) return;
+    const dest = pendingLeaveDestination;
+    closingActionRef.current = "leave";
+    unsavedWorkRef.current = false;
+    navigationGuard.setHasUnsavedChanges(false);
+    setLeaveDialogOpen(false);
+    setPendingLeaveDestination(null);
+    setLeaveDialogFeedback("");
+    executeDestination(dest, true);
+  }
+
+  async function saveAndLeave() {
+    if (leavingBusyRef.current) return;
+    const copy = getLeaveDialogCopy(controller.getState());
+    if (copy.blocksSaveAndLeave) {
+      setLeaveDialogFeedback(copy.saveBlockReason ?? "Stay in the editor to resolve this before leaving.");
+      return;
+    }
+
+    leavingBusyRef.current = true;
+    setLeavingBusy(true);
+    setLeaveDialogFeedback("");
+
+    try {
+      const ok = await controller.saveNow();
+      const latest = controller.getState();
+      const confirmedSaved = ok && !latest.dirty && latest.status === "saved";
+
+      if (!confirmedSaved) {
+        if (latest.status === "conflict") {
+          setLeaveDialogFeedback(
+            getLeaveDialogCopy(latest).saveBlockReason ??
+              "A newer saved version was found. Stay to compare versions, or discard your local changes.",
+          );
+        } else if (latest.status === "needs-content" || latest.content.trim().length === 0) {
+          setLeaveDialogFeedback(
+            getLeaveDialogCopy(latest).saveBlockReason ??
+              "Write a few words in the entry body before saving, or choose Discard to leave.",
+          );
+        } else if (latest.status === "error") {
+          setLeaveDialogFeedback(
+            "Couldn't confirm that save yet. Stay to keep your writing and retry, or choose Discard to leave.",
+          );
+        } else {
+          setLeaveDialogFeedback(
+            "Newer edits arrived while saving. Choose Save and leave again to confirm them, or Stay to keep writing.",
+          );
+        }
+        return;
+      }
+
+      const dest = pendingLeaveDestination;
+      closingActionRef.current = "leave";
+      unsavedWorkRef.current = false;
+      navigationGuard.setHasUnsavedChanges(false);
+      setLeaveDialogOpen(false);
+      setPendingLeaveDestination(null);
+      setLeaveDialogFeedback("");
+      executeDestination(dest, false);
+    } finally {
+      leavingBusyRef.current = false;
+      setLeavingBusy(false);
     }
   }
 
@@ -401,13 +632,15 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
       case "needs-content":
         return { text: "Write a few words to save this entry.", toneClass: "text-ink-faint" };
       case "error":
-        return { text: editorState.errorMessage || "Unable to save. Please try again.", toneClass: "text-error-ink" };
+        return { text: "Not saved yet — draft kept safe.", toneClass: "text-error-ink" };
       case "conflict":
         return { text: "Save paused due to a newer version.", toneClass: "text-warning-ink" };
       default:
         return { text: "Private draft in memory until you start writing.", toneClass: "text-ink-faint" };
     }
   }
+
+  const leaveDialogCopy = getLeaveDialogCopy(editorState);
 
   return (
     <div className="mx-auto w-full max-w-[808px]">
@@ -422,7 +655,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
             <div className="mt-5">
               <Button
                 type="button"
-                onClick={startNewEntry}
+                onClick={(e) => startNewEntry(e.currentTarget)}
                 disabled={!encryptionConfigured}
                 className="w-full sm:w-auto"
               >
@@ -545,7 +778,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
                     answer and no streaks to keep.
                   </p>
                   <div className="mt-6 flex justify-center">
-                    <Button type="button" onClick={startNewEntry}>
+                    <Button type="button" onClick={(e) => startNewEntry(e.currentTarget)}>
                       <Plus className="size-4" aria-hidden="true" />
                       Write your first entry
                     </Button>
@@ -565,7 +798,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
                         <button
                           type="button"
                           disabled={Boolean(loadingEntryId)}
-                          onClick={() => void openEntry(entry.id)}
+                          onClick={(e) => openEntry(entry.id, e.currentTarget)}
                           className="block w-full rounded-card p-5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                         >
                           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -678,7 +911,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => requestLeaveEditor(editorState.entryId ? "view" : "list")}
+              onClick={(e) => requestLeaveEditor(editorState.entryId ? "view" : "list", e.currentTarget)}
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
               {editorState.entryId ? "Back to entry" : "Back to journal"}
@@ -846,8 +1079,14 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
             <span>Saved automatically a moment after you pause typing.</span>
-            <Link href="/support/urgent" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "min-h-10 text-urgent-ink")}>
+            <Link
+              href="/support/urgent"
+              target={unsavedWork ? "_blank" : undefined}
+              rel={unsavedWork ? "noopener noreferrer" : undefined}
+              className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "min-h-11 text-urgent-ink")}
+            >
               Need help now?
+              {unsavedWork && <span className="sr-only"> (opens in a new tab so your writing stays open)</span>}
             </Link>
           </div>
         </div>
@@ -890,38 +1129,75 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
       </Dialog>
 
       {/* Unsaved-changes guard when leaving the editor */}
-      <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
+      <Dialog
+        open={leaveDialogOpen}
+        onOpenChange={(open) => {
+          if (!open && !leavingBusyRef.current) {
+            cancelLeaveDialog();
+          }
+        }}
+      >
         <DialogContent
-          title="You have unsaved changes"
-          description="Would you like to save your latest writing before leaving the editor?"
+          title={leaveDialogCopy.title}
+          description={leaveDialogCopy.description}
+          onEscapeKeyDown={(event) => {
+            if (leavingBusyRef.current) {
+              event.preventDefault();
+            }
+          }}
+          onPointerDownOutside={(event) => {
+            if (leavingBusyRef.current) {
+              event.preventDefault();
+            }
+          }}
+          onInteractOutside={(event) => {
+            if (leavingBusyRef.current) {
+              event.preventDefault();
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            if (closingActionRef.current === "stay" && returnFocusElRef.current?.isConnected) {
+              event.preventDefault();
+              returnFocusElRef.current.focus();
+            }
+          }}
         >
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
+          {leaveDialogFeedback && (
+            <Alert tone={editorState.status === "conflict" ? "warning" : "error"} className="mb-4">
+              <p>{leaveDialogFeedback}</p>
+            </Alert>
+          )}
+
+          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="ghost"
-              onClick={() => finishLeavingEditor(pendingLeaveTarget, true)}
+              disabled={leavingBusy}
+              onClick={discardAndLeave}
+              className="w-full text-urgent-ink hover:bg-urgent-soft sm:w-auto"
             >
-              Discard changes
+              Discard
             </Button>
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setLeaveDialogOpen(false)}
+              disabled={leavingBusy}
+              onClick={cancelLeaveDialog}
+              className="w-full sm:w-auto"
             >
-              Keep editing
+              Stay
             </Button>
             <Button
               type="button"
-              onClick={async () => {
-                const ok = await controller.saveNow();
-                if (ok) {
-                  finishLeavingEditor(pendingLeaveTarget);
-                } else {
-                  setLeaveDialogOpen(false);
-                }
-              }}
+              disabled={leavingBusy}
+              onClick={() => void saveAndLeave()}
+              className="w-full sm:w-auto"
             >
-              Save &amp; leave
+              {leavingBusy
+                ? "Saving…"
+                : editorState.status === "saving"
+                  ? "Wait, save and leave"
+                  : "Save and leave"}
             </Button>
           </div>
         </DialogContent>

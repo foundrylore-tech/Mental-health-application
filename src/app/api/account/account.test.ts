@@ -363,6 +363,7 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
       {
         id: "j-1",
         user_id: "u1",
+        client_request_id: "11111111-1111-4111-8111-111111111111",
         ciphertext: encrypted.ciphertext,
         iv: encrypted.iv,
         auth_tag: encrypted.authTag,
@@ -373,6 +374,7 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
       {
         id: "j-u99",
         user_id: "u99",
+        client_request_id: "22222222-2222-4222-8222-222222222222",
         ciphertext: otherEncrypted.ciphertext,
         iv: otherEncrypted.iv,
         auth_tag: otherEncrypted.authTag,
@@ -476,6 +478,10 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
     expect(text).not.toContain('"ciphertext":');
     expect(text).not.toContain('"auth_tag":');
     expect(text).not.toContain('"encryption_key_version":');
+    expect(text).not.toContain("client_request_id");
+    expect(text).not.toContain("clientRequestId");
+    expect(text).not.toContain("11111111-1111-4111-8111-111111111111");
+    expect(text).not.toContain("22222222-2222-4222-8222-222222222222");
     expect(text).not.toContain("mod-secret-uuid-999");
     expect(text).not.toContain("inviter-secret-uuid-888");
     expect(text).not.toContain("secret-invite-token-hash");

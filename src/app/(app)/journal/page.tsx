@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 };
 
 export default async function JournalPage() {
-  await requireUser();
+  const current = await requireUser();
   const encryptionConfigured = hasJournalEncryptionConfig();
 
-  return <JournalWorkspace encryptionConfigured={encryptionConfigured} />;
+  return <JournalWorkspace key={current.user.id} encryptionConfigured={encryptionConfigured} />;
 }

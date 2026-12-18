@@ -18,6 +18,7 @@ const MAX_TITLE_LENGTH = 160;
 const MAX_CONTENT_LENGTH = 50_000;
 const DEFAULT_PAGE_LIMIT = 15;
 const MAX_PAGE_LIMIT = 50;
+const CANONICAL_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type JournalRow = {
   id: string;
@@ -133,6 +134,22 @@ function validateTitleAndContent(rawTitle: unknown, rawContent: unknown) {
 
 function isValidId(id: unknown): id is string {
   return typeof id === "string" && id.trim().length > 0 && id.length <= 128;
+}
+
+function parseOptionalClientRequestId(raw: unknown): { ok: true; value: string | null } | { ok: false } {
+  if (raw === undefined) {
+    return { ok: true, value: null };
+  }
+  if (typeof raw !== "string" || !CANONICAL_UUID_REGEX.test(raw)) {
+    return { ok: false };
+  }
+  return { ok: true, value: raw.toLowerCase() };
+}
+
+function isUniqueViolationError(error: { code?: unknown; message?: unknown } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "23505") return true;
+  return typeof error.message === "string" && /duplicate key|unique constraint|23505/i.test(error.message);
 }
 
 function handleCryptoOrUnknownError(error: unknown) {
@@ -284,16 +301,22 @@ export async function POST(request: Request) {
       return me.applyCookies(jsonPrivate({ error: "Invalid JSON." }, { status: 400 }));
     }
 
+    const allowedPostKeys = new Set(["title", "content", "clientRequestId"]);
     if (
       !body ||
       typeof body !== "object" ||
       Array.isArray(body) ||
-      Object.keys(body).some((k) => k !== "title" && k !== "content")
+      Object.keys(body).some((k) => !allowedPostKeys.has(k))
     ) {
       return me.applyCookies(jsonPrivate({ error: "Invalid journal entry payload." }, { status: 400 }));
     }
 
-    const input = body as { title?: unknown; content?: unknown };
+    const input = body as { title?: unknown; content?: unknown; clientRequestId?: unknown };
+    const parsedClientRequestId = parseOptionalClientRequestId(input.clientRequestId);
+    if (!parsedClientRequestId.ok) {
+      return me.applyCookies(jsonPrivate({ error: "Invalid request identifier." }, { status: 400 }));
+    }
+
     const validated = validateTitleAndContent(input.title, input.content);
     if (!validated.ok) {
       return me.applyCookies(jsonPrivate({ error: validated.error }, { status: 400 }));
@@ -306,18 +329,87 @@ export async function POST(request: Request) {
       payload: { title: validated.title, content: validated.content },
     });
 
+    const insertRow: {
+      id: string;
+      user_id: string;
+      ciphertext: string;
+      iv: string;
+      auth_tag: string;
+      encryption_key_version: string;
+      client_request_id?: string;
+    } = {
+      id: entryId,
+      user_id: me.id,
+      ciphertext: encrypted.ciphertext,
+      iv: encrypted.iv,
+      auth_tag: encrypted.authTag,
+      encryption_key_version: encrypted.encryptionKeyVersion,
+    };
+    if (parsedClientRequestId.value !== null) {
+      insertRow.client_request_id = parsedClientRequestId.value;
+    }
+
     const { data, error } = await me.supabase
       .from("journal_entries")
-      .insert({
-        id: entryId,
-        user_id: me.id,
-        ciphertext: encrypted.ciphertext,
-        iv: encrypted.iv,
-        auth_tag: encrypted.authTag,
-        encryption_key_version: encrypted.encryptionKeyVersion,
-      })
+      .insert(insertRow)
       .select("id, created_at, updated_at")
       .single();
+
+    if (error && parsedClientRequestId.value !== null && isUniqueViolationError(error)) {
+      const { data: existingData, error: lookupError } = await me.supabase
+        .from("journal_entries")
+        .select("id, user_id, ciphertext, iv, auth_tag, encryption_key_version, created_at, updated_at")
+        .eq("user_id", me.id)
+        .eq("client_request_id", parsedClientRequestId.value)
+        .maybeSingle();
+
+      if (lookupError || !existingData) {
+        return me.applyCookies(
+          fail(500, "Unable to confirm whether this entry was saved. Please refresh your journal."),
+        );
+      }
+
+      const existingRow = existingData as JournalRow;
+      const existingPlain = await decryptJournalEntryPayload({
+        userId: me.id,
+        entryId: existingRow.id,
+        encrypted: {
+          ciphertext: existingRow.ciphertext,
+          iv: existingRow.iv,
+          authTag: existingRow.auth_tag,
+          encryptionKeyVersion: existingRow.encryption_key_version,
+        },
+      });
+
+      if (existingPlain.title !== validated.title || existingPlain.content !== validated.content) {
+        return me.applyCookies(
+          jsonPrivate(
+            {
+              error:
+                "A different reflection has already been saved for this request. Review your journal or start a new entry.",
+              code: "CREATE_CONFLICT",
+            },
+            { status: 409 },
+          ),
+        );
+      }
+
+      return me.applyCookies(
+        jsonPrivate(
+          {
+            entry: {
+              id: existingRow.id,
+              title: existingPlain.title,
+              content: existingPlain.content,
+              preview: createJournalPreview(existingPlain.content),
+              createdAt: existingRow.created_at,
+              updatedAt: existingRow.updated_at,
+            },
+          },
+          { status: 200 },
+        ),
+      );
+    }
 
     if (error || !data) return me.applyCookies(fail());
 

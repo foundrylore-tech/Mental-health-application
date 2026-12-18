@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { crisisResources, emergencyServices, formatVerifiedDate } from "@/lib/support-resources";
+import { useNavigationGuard } from "./navigation-guard";
 
 type UrgentHelpProps = {
   /** "pill" = compact header control. "block" = full-width sidebar control. */
@@ -21,6 +22,7 @@ type UrgentHelpProps = {
  */
 export function UrgentHelp({ variant = "pill", className }: UrgentHelpProps) {
   const verified = crisisResources.filter((resource) => resource.status === "verified");
+  const { hasUnsavedChanges } = useNavigationGuard();
 
   return (
     <BottomSheet>
@@ -104,14 +106,26 @@ export function UrgentHelp({ variant = "pill", className }: UrgentHelpProps) {
 
           <div className="flex flex-col gap-2 sm:flex-row">
             <BottomSheetClose asChild>
-              <Link href="/support" className={cn(buttonVariants({ variant: "secondary", fullWidth: true }))}>
+              <Link
+                href="/support"
+                target={hasUnsavedChanges ? "_blank" : undefined}
+                rel={hasUnsavedChanges ? "noopener noreferrer" : undefined}
+                className={cn(buttonVariants({ variant: "secondary", fullWidth: true }))}
+              >
                 Open the Support Center
+                {hasUnsavedChanges && <span className="sr-only"> (opens in a new tab so your journal draft stays open)</span>}
                 <ArrowRight aria-hidden="true" />
               </Link>
             </BottomSheetClose>
             <BottomSheetClose asChild>
-              <Link href="/support/urgent" className={cn(buttonVariants({ variant: "ghost", fullWidth: true }))}>
+              <Link
+                href="/support/urgent"
+                target={hasUnsavedChanges ? "_blank" : undefined}
+                rel={hasUnsavedChanges ? "noopener noreferrer" : undefined}
+                className={cn(buttonVariants({ variant: "ghost", fullWidth: true }))}
+              >
                 Full urgent-help page
+                {hasUnsavedChanges && <span className="sr-only"> (opens in a new tab so your journal draft stays open)</span>}
               </Link>
             </BottomSheetClose>
           </div>

@@ -10,6 +10,7 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { useNavigationGuard } from "@/components/layout/navigation-guard";
 import { ACCOUNT_DELETE_PHRASE } from "@/lib/account/privacy-tools";
 
 export function AccountPrivacyControls({
@@ -21,6 +22,7 @@ export function AccountPrivacyControls({
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const { clearPrivateStateOnSignOut } = useNavigationGuard();
 
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -101,6 +103,7 @@ export function AccountPrivacyControls({
         throw new Error(data.error || "Unable to delete your account right now.");
       }
 
+      clearPrivateStateOnSignOut();
       setDeleteOpen(false);
       resetDeleteModal();
       toast({ tone: "success", title: "Your account has been permanently deleted." });

@@ -1,4 +1,6 @@
-import Link from "next/link";
+"use client";
+
+import { GuardedLink } from "./navigation-guard";
 import { cn } from "@/lib/cn";
 
 export function LanternMark({ className }: { className?: string }) {
@@ -27,8 +29,8 @@ export function Wordmark({ className }: { className?: string }) {
 
 export function WordmarkLink({ href = "/", className }: { href?: string; className?: string }) {
   return (
-    <Link href={href} aria-label="Kalma — home" className={cn("inline-flex min-h-11 items-center rounded-control", className)}>
+    <GuardedLink href={href} aria-label="Kalma — home" className={cn("inline-flex min-h-11 items-center rounded-control", className)}>
       <Wordmark />
-    </Link>
+    </GuardedLink>
   );
 }

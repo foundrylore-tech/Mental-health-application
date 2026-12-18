@@ -1,13 +1,16 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useNavigationGuard } from "./navigation-guard";
 
 export function SignOutButton() {
   const router = useRouter();
+  const { clearPrivateStateOnSignOut } = useNavigationGuard();
   const [busy, setBusy] = useState(false);
 
   async function handleSignOut() {
     if (busy) return;
+    clearPrivateStateOnSignOut();
     setBusy(true);
     try {
       await fetch("/api/auth/sign-out", { method: "POST" });

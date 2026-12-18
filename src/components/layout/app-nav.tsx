@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { GuardedLink } from "./navigation-guard";
 import {
   bottomNav,
   isActive,
@@ -29,7 +29,7 @@ export function BottomNav() {
           const Icon = item.icon;
           return (
             <li key={item.href}>
-              <Link
+              <GuardedLink
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
@@ -46,7 +46,7 @@ export function BottomNav() {
                   <Icon className="size-[1.375rem]" strokeWidth={active ? 2.25 : 1.85} aria-hidden="true" />
                 </span>
                 {item.label}
-              </Link>
+              </GuardedLink>
             </li>
           );
         })}
@@ -59,7 +59,7 @@ function SidebarLink({ item, pathname }: { item: AppNavItem; pathname: string })
   const active = isActive(pathname, item);
   const Icon = item.icon;
   return (
-    <Link
+    <GuardedLink
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
@@ -70,7 +70,7 @@ function SidebarLink({ item, pathname }: { item: AppNavItem; pathname: string })
       {active ? <span className="absolute left-0 top-3 h-5 w-1 rounded-r-full bg-primary" aria-hidden="true" /> : null}
       <Icon className="size-5 shrink-0" strokeWidth={active ? 2.25 : 1.85} aria-hidden="true" />
       {item.label}
-    </Link>
+    </GuardedLink>
   );
 }
 

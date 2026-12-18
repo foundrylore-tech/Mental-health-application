@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type StoredJournal = {
   id: string;
   user_id: string;
+  client_request_id?: string | null;
   ciphertext: string;
   iv: string;
   auth_tag: string;
@@ -22,7 +23,9 @@ const state = vi.hoisted(() => ({
   rateLimitAllowed: true,
   rateLimitStatus: null as null | "allowed" | "limited" | "unavailable",
   throwDbError: false,
+  throwAfterInsert: false,
   clockMs: Date.parse("2026-12-13T10:00:00.000Z"),
+  insertCalls: 0,
 }));
 
 vi.mock("@/lib/rate-limit", () => ({
@@ -76,6 +79,7 @@ vi.mock("@/lib/supabase/server", () => ({
               eq(col: string, val: string) {
                 if (col === "user_id") filters.push((r) => r.user_id === val);
                 if (col === "id") filters.push((r) => r.id === val);
+                if (col === "client_request_id") filters.push((r) => (r.client_request_id ?? null) === val);
                 return builder;
               },
               order() {
@@ -101,6 +105,7 @@ vi.mock("@/lib/supabase/server", () => ({
             (payload: {
               id: string;
               user_id: string;
+              client_request_id?: string | null;
               ciphertext: string;
               iv: string;
               auth_tag: string;
@@ -108,15 +113,41 @@ vi.mock("@/lib/supabase/server", () => ({
             }) => ({
               select: vi.fn(() => ({
                 single: vi.fn(async () => {
+                  state.insertCalls += 1;
                   if (state.throwDbError) return { data: null, error: { message: "Simulated DB insert failure" } };
+                  // Simulate partial unique index (user_id, client_request_id) WHERE client_request_id IS NOT NULL
+                  if (payload.client_request_id) {
+                    const collision = state.entries.some(
+                      (r) =>
+                        r.user_id === payload.user_id &&
+                        r.client_request_id !== null &&
+                        r.client_request_id !== undefined &&
+                        r.client_request_id === payload.client_request_id,
+                    );
+                    if (collision) {
+                      return {
+                        data: null,
+                        error: {
+                          code: "23505",
+                          message:
+                            'duplicate key value violates unique constraint "journal_entries_user_client_request_idx"',
+                        },
+                      };
+                    }
+                  }
                   state.clockMs += 1000;
                   const now = new Date(state.clockMs).toISOString();
                   const row: StoredJournal = {
                     ...payload,
+                    client_request_id: payload.client_request_id ?? null,
                     created_at: now,
                     updated_at: now,
                   };
                   state.entries.push(row);
+                  if (state.throwAfterInsert) {
+                    state.throwAfterInsert = false;
+                    throw new Error("Simulated lost response after DB commit");
+                  }
                   return { data: { id: row.id, created_at: row.created_at, updated_at: row.updated_at }, error: null };
                 }),
               })),
@@ -206,7 +237,9 @@ describe("Phase 5 — /api/journal-entries", () => {
     state.rateLimitAllowed = true;
     state.rateLimitStatus = null;
     state.throwDbError = false;
+    state.throwAfterInsert = false;
     state.clockMs = Date.parse("2026-12-13T10:00:00.000Z");
+    state.insertCalls = 0;
   });
 
   afterEach(() => {
@@ -545,3 +578,253 @@ describe("Phase 5 — /api/journal-entries", () => {
     expect(((await dbErr.json()) as { error: string }).error).not.toMatch(/Simulated DB/i);
   });
 });
+
+describe("Phase 11.1 — Safe idempotent journal creation on POST /api/journal-entries", () => {
+  const originalKey = process.env.JOURNAL_ENCRYPTION_KEY;
+
+  beforeEach(() => {
+    process.env.JOURNAL_ENCRYPTION_KEY = TEST_ENCRYPTION_KEY;
+    state.hasConfig = true;
+    state.user = null;
+    state.accessByUser.clear();
+    state.profileByUser.clear();
+    state.entries = [];
+    state.rateLimitAllowed = true;
+    state.rateLimitStatus = null;
+    state.throwDbError = false;
+    state.throwAfterInsert = false;
+    state.clockMs = Date.parse("2026-12-13T10:00:00.000Z");
+    state.insertCalls = 0;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (originalKey === undefined) delete process.env.JOURNAL_ENCRYPTION_KEY;
+    else process.env.JOURNAL_ENCRYPTION_KEY = originalKey;
+  });
+
+  it("replays canonical entry on retry after lost response, stores only one row, and never leaks clientRequestId", async () => {
+    setUser("u1");
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const key = "11111111-1111-4111-8111-111111111111";
+
+    // Simulate response lost AFTER Postgres insert succeeded
+    state.throwAfterInsert = true;
+    const lostRes = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "  Rainy morning  ",
+          content: "First reflection\r\nSecond line",
+          clientRequestId: key.toUpperCase(),
+        }),
+      }),
+    );
+    expect(lostRes.status).toBe(500);
+    expect(state.entries).toHaveLength(1);
+    const savedId = state.entries[0].id;
+    expect(state.entries[0].client_request_id).toBe(key);
+
+    // Retry with exact same payload & key replays original entry cleanly (status 200)
+    const retryRes = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "Rainy morning",
+          content: "First reflection\nSecond line",
+          clientRequestId: key,
+        }),
+      }),
+    );
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.headers.get("cache-control")).toContain("no-store");
+    expect(state.entries).toHaveLength(1);
+
+    const retryText = await retryRes.text();
+    expect(retryText).not.toContain(key);
+    expect(retryText).not.toContain("clientRequestId");
+    expect(retryText).not.toContain("client_request_id");
+
+    const retryJson = JSON.parse(retryText) as {
+      entry: { id: string; title: string; content: string; preview: string; createdAt: string; updatedAt: string };
+    };
+    expect(retryJson.entry.id).toBe(savedId);
+    expect(retryJson.entry.title).toBe("Rainy morning");
+    expect(retryJson.entry.content).toBe("First reflection\nSecond line");
+
+    const logs = [...logSpy.mock.calls, ...errSpy.mock.calls].flat().join(" ");
+    expect(logs).not.toContain(key);
+    expect(logs).not.toContain("Rainy morning");
+    expect(logs).not.toContain("First reflection");
+  });
+
+  it("deduplicates concurrent creates with the same clientRequestId and preserves exactly one stored row", async () => {
+    setUser("u1");
+    const key = "22222222-2222-4222-8222-222222222222";
+
+    const [resA, resB] = await Promise.all([
+      POST(
+        new Request("http://localhost:3000/api/journal-entries", {
+          method: "POST",
+          body: JSON.stringify({ title: "Quiet pause", content: "Breathing slowly.", clientRequestId: key }),
+        }),
+      ),
+      POST(
+        new Request("http://localhost:3000/api/journal-entries", {
+          method: "POST",
+          body: JSON.stringify({ title: "Quiet pause", content: "Breathing slowly.", clientRequestId: key }),
+        }),
+      ),
+    ]);
+
+    expect([resA.status, resB.status].sort()).toEqual([200, 201]);
+    expect(state.entries).toHaveLength(1);
+
+    const bodyA = (await resA.json()) as { entry: { id: string; title: string; content: string } };
+    const bodyB = (await resB.json()) as { entry: { id: string; title: string; content: string } };
+    expect(bodyA.entry.id).toBe(bodyB.entry.id);
+    expect(bodyA.entry.content).toBe("Breathing slowly.");
+    expect(bodyB.entry.content).toBe("Breathing slowly.");
+  });
+
+  it("rejects changed payload for the same clientRequestId with 409 without overwriting or leaking stored plaintext", async () => {
+    setUser("u1");
+    const key = "33333333-3333-4333-8333-333333333333";
+
+    const initialRes = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "Private secret title",
+          content: "Original confidential journal text.",
+          clientRequestId: key,
+        }),
+      }),
+    );
+    expect(initialRes.status).toBe(201);
+    const created = (await initialRes.json()) as { entry: { id: string } };
+
+    const mismatchRes = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "Private secret title",
+          content: "Edited different journal text.",
+          clientRequestId: key,
+        }),
+      }),
+    );
+    expect(mismatchRes.status).toBe(409);
+    expect(state.entries).toHaveLength(1);
+    expect(state.entries[0].id).toBe(created.entry.id);
+
+    const conflictText = await mismatchRes.text();
+    expect(conflictText).not.toContain("Original confidential journal text.");
+    expect(conflictText).not.toContain("Private secret title");
+    expect(conflictText).not.toContain(key);
+    const conflictJson = JSON.parse(conflictText) as { code: string; error: string };
+    expect(conflictJson.code).toBe("CREATE_CONFLICT");
+
+    // Verify original entry remains completely untouched
+    const getRes = await GET(
+      new Request(`http://localhost:3000/api/journal-entries?id=${encodeURIComponent(created.entry.id)}`),
+    );
+    const fetched = (await getRes.json()) as { entry: { content: string } };
+    expect(fetched.entry.content).toBe("Original confidential journal text.");
+  });
+
+  it("isolates clientRequestId per owner and keeps absent keys backward-compatible while rejecting invalid UUIDs", async () => {
+    const sharedKey = "44444444-4444-4444-8444-444444444444";
+
+    setUser("u1");
+    const u1Res = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({ title: "U1 title", content: "Owner one reflection", clientRequestId: sharedKey }),
+      }),
+    );
+    expect(u1Res.status).toBe(201);
+
+    // Different user using identical clientRequestId creates their own isolated entry with zero disclosure
+    setUser("u2");
+    const u2Res = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({ title: "U2 title", content: "Owner two reflection", clientRequestId: sharedKey }),
+      }),
+    );
+    expect(u2Res.status).toBe(201);
+    expect(state.entries).toHaveLength(2);
+    const u1Body = (await u1Res.json()) as { entry: { id: string } };
+    const u2Body = (await u2Res.json()) as { entry: { id: string } };
+    expect(u2Body.entry.id).not.toBe(u1Body.entry.id);
+
+    // Absent clientRequestId stays backward compatible (NULL keys do not collide)
+    const legacy1 = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({ content: "Legacy entry 1" }),
+      }),
+    );
+    const legacy2 = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({ content: "Legacy entry 1" }),
+      }),
+    );
+    expect(legacy1.status).toBe(201);
+    expect(legacy2.status).toBe(201);
+    expect(state.entries).toHaveLength(4);
+
+    // Malformed clientRequestId values are rejected before DB insert
+    const callsBeforeInvalid = state.insertCalls;
+    for (const badId of ["", "not-a-uuid", ` ${sharedKey} `, 123, null, ["x"]]) {
+      const badRes = await POST(
+        new Request("http://localhost:3000/api/journal-entries", {
+          method: "POST",
+          body: JSON.stringify({ content: "Should fail validation", clientRequestId: badId }),
+        }),
+      );
+      expect(badRes.status).toBe(400);
+    }
+    expect(state.insertCalls).toBe(callsBeforeInvalid);
+  });
+
+  it("never falls back to an unkeyed second insert when non-unique DB error occurs and enforces auth/503 cleanly", async () => {
+    setUser("u1");
+    const key = "55555555-5555-4555-8555-555555555555";
+
+    state.throwDbError = true;
+    const dbFail = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({ content: "DB down", clientRequestId: key }),
+      }),
+    );
+    expect(dbFail.status).toBe(500);
+    expect(state.insertCalls).toBe(1);
+    expect(state.entries).toHaveLength(0);
+
+    state.throwDbError = false;
+    state.rateLimitStatus = "unavailable";
+    const rlDown = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({ content: "Rate limiter down", clientRequestId: key }),
+      }),
+    );
+    expect(rlDown.status).toBe(503);
+
+    state.rateLimitStatus = null;
+    state.user = null;
+    const expired = await POST(
+      new Request("http://localhost:3000/api/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({ content: "Expired session", clientRequestId: key }),
+      }),
+    );
+    expect(expired.status).toBe(401);
+  });
+});
+
