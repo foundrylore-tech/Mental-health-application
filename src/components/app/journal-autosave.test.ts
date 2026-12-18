@@ -139,10 +139,29 @@ describe("journal-autosave controller", () => {
     expect(controller.getState().status).toBe("error");
     expect(controller.getState().content).toBe("Draft preserved offline");
 
-    // Automatic safe retry succeeds
     await vi.advanceTimersByTimeAsync(1000);
+    controller.setDraft({ content: "Still editing" });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(attempt).toBe(1);
+    expect(controller.getState().errorMessage).toContain("duplicate");
+    await controller.saveNow();
+    expect(controller.getState().content).toBe("Still editing");
     expect(attempt).toBe(2);
     expect(controller.getState().status).toBe("saved");
+    controller.dispose();
+  });
+
+  it("supports effect cleanup followed by a fresh subscription", () => {
+    const controller = createJournalAutosaveController({
+      transport: { create: vi.fn(), update: vi.fn() },
+    });
+    controller.subscribe(vi.fn())();
+    controller.dispose();
+    const listener = vi.fn();
+    controller.subscribe(listener);
+    controller.setDraft({ content: "New draft" });
+    expect(listener).toHaveBeenCalled();
+    expect(controller.getState().dirty).toBe(true);
     controller.dispose();
   });
 

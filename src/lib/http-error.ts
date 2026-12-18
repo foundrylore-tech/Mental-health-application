@@ -15,7 +15,7 @@ export function mapHttpErrorMessage(
   }
 
   if (status === 503) {
-    return cleanServer || "This service is temporarily paused right now. Please try again shortly.";
+    return "This service is temporarily paused right now. Please try again shortly.";
   }
 
   if (status >= 500) {
