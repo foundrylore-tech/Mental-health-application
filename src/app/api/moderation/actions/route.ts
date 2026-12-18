@@ -7,6 +7,7 @@ import {
 } from "@/lib/community/constants";
 import {
   mapModerationRpcErrorStatus,
+  moderationErrorMessage,
   validateCommunityModerationPayload,
   validateGlobalCircleModerationPayload,
 } from "@/lib/community/moderation-helpers";
@@ -172,7 +173,7 @@ export async function POST(request: Request) {
       if (status === 500) {
         return mod.applyCookies(failPrivate());
       }
-      return mod.applyCookies(jsonPrivate({ error: msg }, { status }));
+      return mod.applyCookies(jsonPrivate({ error: moderationErrorMessage(status) }, { status }));
     }
 
     return mod.applyCookies(jsonPrivate({ action: data }));

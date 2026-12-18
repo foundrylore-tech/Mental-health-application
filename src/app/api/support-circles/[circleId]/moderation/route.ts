@@ -1,6 +1,7 @@
 import { isValidReportStatus, isValidUuid, MODERATION_REASON_MAX_LENGTH, normalizePlainText } from "@/lib/community/constants";
 import {
   mapModerationRpcErrorStatus,
+  moderationErrorMessage,
   validateLocalCircleModerationPayload,
 } from "@/lib/community/moderation-helpers";
 import {
@@ -205,7 +206,7 @@ export async function POST(
       if (status === 500) {
         return me.applyCookies(failPrivate());
       }
-      return me.applyCookies(jsonPrivate({ error: msg }, { status }));
+      return me.applyCookies(jsonPrivate({ error: moderationErrorMessage(status) }, { status }));
     }
 
     return me.applyCookies(jsonPrivate({ action: data }));
