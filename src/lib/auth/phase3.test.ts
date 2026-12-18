@@ -3,6 +3,8 @@ import { getRequestOrigin, safeRedirectPath, verifySameOrigin } from "@/lib/supa
 
 const state = vi.hoisted(() => ({
   hasConfig: true,
+  signOutError: false,
+  signOutThrows: false,
   origin: "https://kalma.example",
   user: null as null | { id: string; email?: string; email_confirmed_at?: string | null },
   accessRow: null as null | { id: string; user_id: string; role: string; account_status: string },
@@ -33,6 +35,10 @@ vi.mock("@/lib/rate-limit", () => ({
 function makeSupabaseMock() {
   return {
     auth: {
+      signOut: vi.fn(async () => {
+        if (state.signOutThrows) throw new Error("private-provider-canary");
+        return { error: state.signOutError ? { message: "private-provider-canary" } : null };
+      }),
       signUp: vi.fn(async (args: Record<string, unknown>) => {
         state.signUpCalls.push(args);
         return { data: { user: { id: "u1" }, session: null }, error: null };
@@ -89,6 +95,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { POST as forgotPost } from "@/app/api/auth/forgot-password/route";
+import { POST as signOutPost } from "@/app/api/auth/sign-out/route";
 import { POST as signUpPost } from "@/app/api/auth/sign-up/route";
 import { POST as onboardingPost } from "@/app/api/onboarding/route";
 import { requireRole, requireUser } from "@/lib/auth/access";
@@ -96,6 +103,8 @@ import { requireRole, requireUser } from "@/lib/auth/access";
 describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () => {
   beforeEach(() => {
     state.hasConfig = true;
+    state.signOutError = false;
+    state.signOutThrows = false;
     state.user = null;
     state.accessRow = null;
     state.profileRow = null;
@@ -107,6 +116,24 @@ describe("Phase 3 & Supabase Auth — Origin, Redirects, Onboarding & RBAC", () 
     state.rateLimitAllowed = true;
     state.rateLimitStatus = null;
     vi.unstubAllEnvs();
+  });
+
+  it("confirms sign out only when the provider succeeds, with safe errors", async () => {
+    const request = () => new Request("http://localhost:3000/api/auth/sign-out", { method: "POST" });
+    const success = await signOutPost(request());
+    expect(success.status).toBe(200);
+    expect(await success.json()).toEqual({ ok: true });
+    for (const scenario of ["error", "throw", "missing"] as const) {
+      state.signOutError = scenario === "error";
+      state.signOutThrows = scenario === "throw";
+      state.hasConfig = scenario !== "missing";
+      const failed = await signOutPost(request());
+      expect(failed.status).toBe(503);
+      const text = await failed.text();
+      expect(text).not.toContain("private-provider-canary");
+      expect(text).not.toContain('"ok":true');
+      expect(failed.headers.get("cache-control")).toContain("no-store");
+    }
   });
 
   it("derives current app origin safely, blocks open redirects, and validates same-origin CSRF", () => {

@@ -14,16 +14,19 @@ export async function POST(request: Request) {
     return jsonNoStore({ message: "Invalid request origin." }, { status: 403 });
   }
   if (!hasSupabaseConfig()) {
-    return jsonNoStore({ ok: true });
+    return jsonNoStore({ message: "Unable to confirm sign out. Please try again." }, { status: 503 });
   }
 
   try {
     const { supabase, applyCookies } = await createSupabaseRouteClient(request);
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      return applyCookies(jsonNoStore({ message: "Unable to confirm sign out. Please try again." }, { status: 503 }));
+    }
     const res = applyCookies(jsonNoStore({ ok: true }));
     res.headers.set("Cache-Control", "private, no-store, max-age=0");
     return res;
   } catch {
-    return jsonNoStore({ ok: true });
+    return jsonNoStore({ message: "Unable to confirm sign out. Please try again." }, { status: 503 });
   }
 }
