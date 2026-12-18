@@ -80,7 +80,7 @@ All checks ran locally in `/app/applet` after final code/test edits:
    - Because Supabase Free plan lacks automated daily snapshots/PITR, execute a manual encrypted off-site 3-file backup (`roles.sql`, `schema.sql`, `data.sql` via `supabase db dump`, separate from `JOURNAL_ENCRYPTION_KEY`) **before** applying migrations to live data.
    - Staging restore/decryption drills must use a **separate disposable Supabase project** (`STAGING_*`) — never restore over production.
 2. **Step 1 — Apply Database Migration First (`docs/supabase-phase11-journal-retry.sql`)**:
-   - Run preflight read-only queries at top of `docs/supabase-phase11-journal-retry.sql`, apply `BEGIN; ... COMMIT;` block in Supabase SQL Editor, then run the post-apply read-only verification queries (`client_request_id` nullable `uuid`, partial unique index `journal_entries_user_client_request_idx`).
+   - First check whether the column exists using the post-apply `information_schema.columns` query. On a first install, skip preflight query 3 (which references `client_request_id`) if the column is absent. Run the remaining preflight read-only queries at top of `docs/supabase-phase11-journal-retry.sql`, apply `BEGIN; ... COMMIT;` block in Supabase SQL Editor, then run the post-apply read-only verification queries (`client_request_id` nullable `uuid`, partial unique index `journal_entries_user_client_request_idx`).
    - **Backward Compatibility:** Nullable `client_request_id` + `WHERE client_request_id IS NOT NULL` leaves Phase 10 app traffic (which omits `client_request_id`) running cleanly without downtime.
 3. **Step 2 — Deploy Phase 11 Application Build**:
    - Merge PR to `main` (auto-deploys Cloudflare Worker `mental-health-application`).
