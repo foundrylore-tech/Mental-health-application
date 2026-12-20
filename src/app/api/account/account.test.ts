@@ -470,7 +470,7 @@ describe("Phase 9.2 — Complete-or-fail personal data export & safe account del
 
     const res = await exportAccountData(new Request("http://localhost:3000/api/account/export"));
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="kalma-personal-data-\d{4}-\d{2}-\d{2}\.json"$/);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="calma-personal-data-\d{4}-\d{2}-\d{2}\.json"$/);
     expect(res.headers.get("cache-control")).toBe("private, no-store, max-age=0");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
 

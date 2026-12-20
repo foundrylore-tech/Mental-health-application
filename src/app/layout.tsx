@@ -9,16 +9,16 @@ import { themeInitScript } from "@/lib/theme-script";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: {
-    default: "Kalma — You don't have to pretend you're okay",
-    template: "%s · Kalma",
+    default: "Calma — You don't have to pretend you're okay",
+    template: "%s · Calma",
   },
   description:
-    "Kalma is a gentle mental wellness and peer-support space to share what you're feeling, find supportive connections, and make room for the little things that help you feel lighter. Not a medical service.",
-  applicationName: "Kalma",
+    "Calma is a gentle mental wellness and peer-support space to share what you're feeling, find supportive connections, and make room for the little things that help you feel lighter. Not a medical service.",
+  applicationName: "Calma",
   openGraph: {
-    title: "Kalma — You don't have to pretend you're okay",
+    title: "Calma — You don't have to pretend you're okay",
     description: "A gentle space to share what you're feeling and find supportive connections.",
-    siteName: "Kalma",
+    siteName: "Calma",
     type: "website",
   },
 };
@@ -28,8 +28,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAF7F2" },
-    { media: "(prefers-color-scheme: dark)", color: "#17161C" },
+    { media: "(prefers-color-scheme: light)", color: "#F4FAF8" },
+    { media: "(prefers-color-scheme: dark)", color: "#0C1D24" },
   ],
 };
 

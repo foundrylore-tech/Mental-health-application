@@ -23,7 +23,7 @@ export default async function ModerationPage() {
           tone="sky"
           icon={<ShieldAlert />}
           title="Moderation access required"
-          description="This safety review workspace is restricted to authorized Kalma moderators and administrators."
+          description="This safety review workspace is restricted to authorized Calma moderators and administrators."
           action={
             <Link
               href="/community"

@@ -105,8 +105,8 @@ export function MoodCheckin({ onSaved }: { onSaved?: (entry: SavedMoodEntry) => 
                   "flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-control border px-2 py-2.5 text-center text-xs font-medium transition-colors sm:px-1 sm:text-sm",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
                   selected === value
-                    ? selectedClass
-                    : "border-line-strong/50 bg-canvas text-ink-soft hover:bg-sunken",
+                    ? cn(selectedClass, "ring-2 ring-current ring-offset-1 ring-offset-surface font-semibold")
+                    : "border-line-strong bg-canvas text-ink-soft hover:bg-sunken",
                 )}
               >
                 <Icon aria-hidden="true" className="size-6 shrink-0" />
@@ -141,7 +141,7 @@ export function MoodCheckin({ onSaved }: { onSaved?: (entry: SavedMoodEntry) => 
       )}
 
       <p className="mt-4 text-xs text-ink-faint">
-        Your mood is private to you. Kalma is not an emergency monitoring service.
+        Your mood is private to you. Calma is not an emergency monitoring service.
       </p>
     </Card>
   );

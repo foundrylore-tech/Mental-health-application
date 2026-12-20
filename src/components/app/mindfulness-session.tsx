@@ -267,7 +267,7 @@ export function MindfulnessSessionView({ initialSession }: { initialSession?: st
         <div className="flex items-start gap-3">
           <ShieldAlert className="mt-0.5 size-5 shrink-0 text-urgent-ink" aria-hidden="true" />
           <p className="text-sm text-urgent-ink">
-            Need to talk with someone right now? Kalma is not monitored for crises.
+            Need to talk with someone right now? Calma is not monitored for crises.
           </p>
         </div>
         <Link href="/support/urgent" className={cn(buttonVariants({ variant: "urgent", size: "sm" }), "shrink-0")}>

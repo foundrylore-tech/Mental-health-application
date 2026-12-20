@@ -48,10 +48,10 @@ export function SafetyTrust() {
               Feeling safe comes first.
             </h2>
             <p className="mt-3 text-lg text-ink-soft">
-              Being open takes courage. These principles shape every part of Kalma.
+              Being open takes courage. These principles shape every part of Calma.
             </p>
-            <Alert tone="info" title="What Kalma is not" className="mt-6">
-              Kalma is peer support and self-care, not therapy, diagnosis, or an emergency service. No one is monitoring
+            <Alert tone="info" title="What Calma is not" className="mt-6">
+              Calma is peer support and self-care, not therapy, diagnosis, or an emergency service. No one is monitoring
               the app around the clock. In a crisis, use the{" "}
               <Link href="/support/urgent">urgent help page</Link>.
             </Alert>

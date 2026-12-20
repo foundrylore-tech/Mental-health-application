@@ -123,7 +123,7 @@ export default function Page() {
                 <Link href="/legal/community-guidelines" className="text-primary-ink underline underline-offset-4">
                   Community Guidelines draft
                 </Link>{" "}
-                and understand Kalma is not emergency care.
+                and understand Calma is not emergency care.
               </span>
             </label>
           </fieldset>

@@ -681,7 +681,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
                     </h2>
                     <p className="mt-1 text-sm leading-relaxed text-ink-soft">
                       Entries are encrypted on the server before being saved and are never shown in Community, Circles,
-                      or moderation views. Kalma does not monitor journal entries and is not an emergency service.
+                      or moderation views. Calma does not monitor journal entries and is not an emergency service.
                     </p>
                   </div>
                 </div>
@@ -896,7 +896,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
           </Card>
 
           <p className="text-xs leading-relaxed text-ink-faint">
-            Private to your account. Kalma does not monitor journal entries.{" "}
+            Private to your account. Calma does not monitor journal entries.{" "}
             <Link href="/support/urgent" className="font-medium text-urgent-ink underline underline-offset-4">
               Need immediate help?
             </Link>
@@ -1096,7 +1096,7 @@ export function JournalWorkspace({ encryptionConfigured }: { encryptionConfigure
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent
           title="Delete this journal entry?"
-          description="This permanently removes the entry from your active Kalma account and cannot be undone."
+          description="This permanently removes the entry from your active Calma account and cannot be undone."
         >
           <p className="text-sm leading-relaxed text-ink-soft">
             Existing encrypted database backups expire automatically according to infrastructure backup retention

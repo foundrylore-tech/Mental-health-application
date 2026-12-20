@@ -22,6 +22,8 @@ describe("Support Circles constants & validators", () => {
 
   it("rejects impersonation and clinical role claims in circle names", () => {
     const blocked = [
+      "Calma Official Care",
+      "Official Calma Support",
       "Kalma Official Care",
       "Official Kalma Support",
       "Therapist Guided Room",

@@ -20,7 +20,7 @@ export function FinalCta() {
                 Get started when you&apos;re ready
               </Link>
               <Link href="/about" className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}>
-                Learn about Kalma
+                Learn about Calma
               </Link>
             </div>
           </div>

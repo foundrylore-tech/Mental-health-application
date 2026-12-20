@@ -34,13 +34,13 @@ export function BottomNav() {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "group flex min-h-16 flex-col items-center justify-center gap-1 rounded-control py-1.5 text-xs font-medium transition-colors",
-                  active ? "text-primary-ink" : "text-ink-soft hover:text-ink",
+                  active ? "font-bold text-primary-ink" : "text-ink-soft hover:text-ink",
                 )}
               >
                 <span
                   className={cn(
                     "flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200",
-                    active ? "bg-primary-soft" : "group-hover:bg-sunken",
+                    active ? "bg-primary text-on-primary" : "group-hover:bg-sunken",
                   )}
                 >
                   <Icon className="size-[1.375rem]" strokeWidth={active ? 2.25 : 1.85} aria-hidden="true" />
@@ -64,7 +64,7 @@ function SidebarLink({ item, pathname }: { item: AppNavItem; pathname: string })
       aria-current={active ? "page" : undefined}
       className={cn(
         "relative flex min-h-11 items-center gap-3 rounded-control px-3.5 text-[0.9375rem] font-medium transition-colors",
-        active ? "bg-primary-soft text-primary-ink" : "text-ink-soft hover:bg-sunken hover:text-ink",
+        active ? "bg-primary-soft font-bold text-primary-ink" : "text-ink-soft hover:bg-sunken hover:text-ink",
       )}
     >
       {active ? <span className="absolute left-0 top-3 h-5 w-1 rounded-r-full bg-primary" aria-hidden="true" /> : null}

@@ -15,7 +15,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "get-started" | "forgot-p
     () => mode === "sign-in" && new URLSearchParams(window.location.search).get("deleted") === "1",
     () => false,
   );
-  const notice = deletedNotice ? "Your Kalma account and private records have been permanently deleted." : "";
+  const notice = deletedNotice ? "Your Calma account and private records have been permanently deleted." : "";
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

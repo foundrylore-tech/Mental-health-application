@@ -86,7 +86,7 @@ export const publicNav = [
 ] as const;
 
 export const footerNav = {
-  Kalma: [
+  Calma: [
     { href: "/about", label: "About" },
     { href: "/#safety", label: "Safety" },
     { href: "/support", label: "Support Center" },

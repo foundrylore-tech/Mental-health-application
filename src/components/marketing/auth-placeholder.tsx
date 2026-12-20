@@ -17,13 +17,13 @@ export function AuthPlaceholder({ mode }: { mode: "sign-in" | "get-started" }) {
         title={isSignIn ? "Sign-in isn't open yet" : "Accounts aren't open yet"}
         description={
           isSignIn
-            ? "We're still building Kalma, and accounts don't exist yet. There's nothing to sign in to. Thanks for your patience."
-            : "We're building registration carefully, with privacy and safety in mind. For now, you can explore a preview and read how Kalma will work."
+            ? "We're still building Calma, and accounts don't exist yet. There's nothing to sign in to. Thanks for your patience."
+            : "We're building registration carefully, with privacy and safety in mind. For now, you can explore a preview and read how Calma will work."
         }
         action={
           <>
             <Link href="/" className={cn(buttonVariants())}>
-              Back to Kalma
+              Back to Calma
             </Link>
             <Link href="/support" className={cn(buttonVariants({ variant: "secondary" }))}>
               Support Center

@@ -17,7 +17,7 @@ type UrgentHelpProps = {
 
 /**
  * Persistent "Need help now?" control. Opens an accessible modal sheet with
- * verified emergency contacts and an honest statement of what Kalma is NOT.
+ * verified emergency contacts and an honest statement of what Calma is NOT.
  * Contact data comes from `lib/support-resources.ts` (no database).
  */
 export function UrgentHelp({ variant = "pill", className }: UrgentHelpProps) {
@@ -29,7 +29,7 @@ export function UrgentHelp({ variant = "pill", className }: UrgentHelpProps) {
       <BottomSheetTrigger
         className={cn(
           buttonVariants({ variant: "urgent", size: variant === "block" ? "md" : "sm", fullWidth: variant === "block" }),
-          variant === "pill" && "min-h-11 rounded-full px-3.5 sm:px-4 lg:min-h-10 lg:h-10",
+          variant === "pill" && "min-h-11 rounded-full px-2.5 text-xs sm:text-sm sm:px-4 lg:min-h-10 lg:h-10",
           className,
         )}
       >
@@ -97,9 +97,9 @@ export function UrgentHelp({ variant = "pill", className }: UrgentHelpProps) {
           </div>
 
           <div className="rounded-card bg-sunken p-4 text-sm text-ink-soft">
-            <p className="font-semibold text-ink">About Kalma</p>
+            <p className="font-semibold text-ink">About Calma</p>
             <p className="mt-1">
-              Kalma is a peer-support and wellness app. It is <strong className="font-semibold text-ink">not an emergency or crisis
+              Calma is a peer-support and wellness app. It is <strong className="font-semibold text-ink">not an emergency or crisis
               monitoring service</strong>, no one is watching your activity here, and we cannot send help to you.
             </p>
           </div>

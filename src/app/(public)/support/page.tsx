@@ -135,7 +135,7 @@ export default function SupportCenterPage() {
             Urgent help
           </Link>
           <Link href="/" className={cn(buttonVariants({ variant: "secondary" }))}>
-            Back to Kalma
+            Back to Calma
             <ArrowRight aria-hidden="true" />
           </Link>
         </div>

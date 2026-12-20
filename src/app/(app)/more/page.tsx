@@ -18,7 +18,7 @@ const links: { href: string; label: string; note: string; icon: LucideIcon }[] =
   { href: "/support-circles", label: "Support Circles", note: "Small, topic-based peer groups (up to 12 peers)", icon: HeartHandshake },
   { href: "/support", label: "Support Center", note: "Help, resources and guidance", icon: LifeBuoy },
   { href: "/support/urgent", label: "Urgent help", note: "If you or someone else is in danger", icon: ShieldCheck },
-  { href: "/about", label: "About Kalma", note: "What this is, and isn't", icon: Info },
+  { href: "/about", label: "About Calma", note: "What this is, and isn't", icon: Info },
   { href: "/legal/community-guidelines", label: "Community guidelines", note: "Draft", icon: ScrollText },
   { href: "/legal/privacy", label: "Privacy", note: "Draft", icon: ShieldCheck },
   { href: "/legal/terms", label: "Terms", note: "Draft", icon: FileText },
@@ -36,7 +36,7 @@ export default async function MorePage() {
 
   return (
     <div className="mx-auto w-full max-w-[672px]">
-      <PageHeader eyebrow="More" title="Settings & information" description="Make Kalma comfortable for you, manage your personal data, and find help any time." />
+      <PageHeader eyebrow="More" title="Settings & information" description="Make Calma comfortable for you, manage your personal data, and find help any time." />
 
       <div className="flex flex-col gap-6">
         {isModerator ? (

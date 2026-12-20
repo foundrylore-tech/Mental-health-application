@@ -32,7 +32,7 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
 
       <Alert tone="warning" title="Draft — awaiting professional legal review" className="mb-8">
         This document is a working draft written for review. It is not final, not legally binding, and should not be
-        read as a statement that Kalma complies with any law or regulation. Last drafted{" "}
+        read as a statement that Calma complies with any law or regulation. Last drafted{" "}
         <time dateTime={doc.lastDrafted}>{formatVerifiedDate(doc.lastDrafted)}</time>.
       </Alert>
 

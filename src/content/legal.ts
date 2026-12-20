@@ -1,5 +1,5 @@
 /**
- * DRAFT legal & policy text for Kalma.
+ * DRAFT legal & policy text for Calma.
  * These are working drafts based on the Phase 1 principles. They have NOT been
  * reviewed by a lawyer and must not be treated as final or legally binding.
  */
@@ -18,18 +18,18 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
   terms: {
     slug: "terms",
     title: "Terms of Use",
-    summary: "The ground rules for using Kalma, written in plain language.",
+    summary: "The ground rules for using Calma, written in plain language.",
     lastDrafted: "2026-12-12",
     sections: [
       {
-        heading: "What Kalma is",
+        heading: "What Calma is",
         paragraphs: [
-          "Kalma is a mental wellness and peer-support platform. It offers community spaces, self-care tools and information.",
-          "Kalma is not a medical service. It does not diagnose, treat, or cure any condition, and it is not a substitute for professional care.",
+          "Calma is a mental wellness and peer-support platform. It offers community spaces, self-care tools and information.",
+          "Calma is not a medical service. It does not diagnose, treat, or cure any condition, and it is not a substitute for professional care.",
         ],
       },
       {
-        heading: "Who can use Kalma",
+        heading: "Who can use Calma",
         paragraphs: [
           "Minimum age, parental-consent rules and eligibility will be decided with legal advice before launch. [To be completed after legal review.]",
         ],
@@ -44,7 +44,7 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
       },
       {
         heading: "How we expect you to behave",
-        paragraphs: ["Everyone using Kalma agrees to follow the Community Guidelines. In short: be kind, be honest, and look after each other."],
+        paragraphs: ["Everyone using Calma agrees to follow the Community Guidelines. In short: be kind, be honest, and look after each other."],
         bullets: [
           "No harassment, hate, threats, or pressure on others.",
           "No sharing other people's private information.",
@@ -67,13 +67,13 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
       {
         heading: "Emergencies",
         paragraphs: [
-          "Kalma is not monitored around the clock and cannot respond to emergencies. If you or someone else is in immediate danger, contact local emergency services. See our Support Center for verified contacts.",
+          "Calma is not monitored around the clock and cannot respond to emergencies. If you or someone else is in immediate danger, contact local emergency services. See our Support Center for verified contacts.",
         ],
       },
       {
         heading: "Changes and contact",
         paragraphs: [
-          "We'll update these terms as Kalma grows and tell you about important changes. Contact details and governing law will be added after legal review.",
+          "We'll update these terms as Calma grows and tell you about important changes. Contact details and governing law will be added after legal review.",
         ],
       },
     ],
@@ -87,7 +87,7 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
       {
         heading: "Our approach",
         paragraphs: [
-          "Information about feelings and mental health is sensitive. Kalma aims to collect as little as possible, keep it protected, and give you control.",
+          "Information about feelings and mental health is sensitive. Calma aims to collect as little as possible, keep it protected, and give you control.",
           "This draft is being prepared with the Philippine Data Privacy Act of 2012 (Republic Act No. 10173) in mind. It has not yet been reviewed for compliance.",
         ],
       },
@@ -110,7 +110,7 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
       {
         heading: "Why we use information",
         bullets: [
-          "To run Kalma and show you your own content.",
+          "To run Calma and show you your own content.",
           "To keep the community safe (for example, reviewing reports).",
           "To improve the service, using de-identified information where possible.",
         ],
@@ -136,7 +136,7 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
   "community-guidelines": {
     slug: "community-guidelines",
     title: "Community Guidelines",
-    summary: "How we look after each other in Kalma.",
+    summary: "How we look after each other in Calma.",
     lastDrafted: "2026-12-12",
     sections: [
       {
@@ -169,7 +169,7 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
       {
         heading: "If someone may be in danger",
         paragraphs: [
-          "Kalma can't respond to emergencies. If a post worries you, report it, and encourage the person to contact emergency services or a crisis line. We'll link verified resources.",
+          "Calma can't respond to emergencies. If a post worries you, report it, and encourage the person to contact emergency services or a crisis line. We'll link verified resources.",
         ],
       },
       {
@@ -183,13 +183,13 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
   disclaimer: {
     slug: "disclaimer",
     title: "Disclaimer",
-    summary: "What Kalma is, and what it isn't.",
+    summary: "What Calma is, and what it isn't.",
     lastDrafted: "2026-12-12",
     sections: [
       {
         heading: "Not medical advice",
         paragraphs: [
-          "Kalma provides wellness tools, peer support and general information. It does not provide medical advice, diagnosis, therapy, or treatment, and it does not claim to cure or prevent any condition.",
+          "Calma provides wellness tools, peer support and general information. It does not provide medical advice, diagnosis, therapy, or treatment, and it does not claim to cure or prevent any condition.",
         ],
       },
       {
@@ -199,7 +199,7 @@ export const legalDocs: Record<LegalDoc["slug"], LegalDoc> = {
       {
         heading: "Not an emergency service",
         paragraphs: [
-          "Kalma does not monitor your activity for emergencies and cannot dispatch help. If you're in immediate danger, contact local emergency services (in the Philippines, 911).",
+          "Calma does not monitor your activity for emergencies and cannot dispatch help. If you're in immediate danger, contact local emergency services (in the Philippines, 911).",
         ],
       },
       {

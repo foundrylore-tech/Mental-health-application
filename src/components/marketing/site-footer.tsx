@@ -31,11 +31,11 @@ export function SiteFooter() {
         </div>
         <div className="mt-10 border-t border-line pt-6 text-sm text-ink-faint">
           <p className="max-w-3xl">
-            Kalma is a wellness and peer-support project. It is not a medical service, does not provide diagnosis or
+            Calma is a wellness and peer-support project. It is not a medical service, does not provide diagnosis or
             treatment, and is not an emergency or crisis monitoring service. If you are in immediate danger, contact local
             emergency services (in the Philippines, call 911).
           </p>
-          <p className="mt-3">© {new Date().getFullYear()} Kalma. Early development preview.</p>
+          <p className="mt-3">© {new Date().getFullYear()} Calma. Early development preview.</p>
         </div>
       </Container>
     </footer>

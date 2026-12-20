@@ -1,74 +1,49 @@
-import { cn } from "@/lib/cn";
-
-/**
- * Hero artwork: a softly glowing lantern on organic shapes ("Warm Lantern").
- * Pure SVG + CSS variables, so it follows light/dark themes with zero image weight.
- * Entirely decorative (aria-hidden); the glow animation is disabled for reduced motion.
- */
-export function LanternArt({ className }: { className?: string }) {
+/** Decorative sunrise shared by the landing page and signed-in greeting. */
+export function LagoonScene({ className }: { className?: string }) {
   return (
-    <div className={cn("relative mx-auto aspect-[10/11] w-full max-w-md", className)} aria-hidden="true">
-      <svg viewBox="0 0 400 440" fill="none" className="absolute inset-0 size-full">
-        <defs>
-          <radialGradient id="kalma-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" style={{ stopColor: "var(--color-apricot)", stopOpacity: 0.42 }} />
-            <stop offset="55%" style={{ stopColor: "var(--color-apricot)", stopOpacity: 0.14 }} />
-            <stop offset="100%" style={{ stopColor: "var(--color-apricot)", stopOpacity: 0 }} />
-          </radialGradient>
-        </defs>
+    <svg viewBox="0 0 480 380" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="calma-sky" x2="0" y2="1">
+          <stop stopColor="var(--color-horizon)" />
+          <stop offset="1" stopColor="var(--color-dawn)" />
+        </linearGradient>
+        <linearGradient id="calma-bay" x2="0" y2="1">
+          <stop stopColor="var(--color-water)" />
+          <stop offset="1" stopColor="var(--color-coast)" />
+        </linearGradient>
+      </defs>
+      <path fill="url(#calma-sky)" d="M0 0h480v210H0z" />
+      <g fill="var(--color-sunlight)">
+        <circle cx="240" cy="159" r="102" opacity=".14" />
+        <circle cx="240" cy="159" r="77" opacity=".27" />
+        <path opacity=".75" d="M41 110h120q-8-7-29-7c-7-18-37-22-48-2q-31-2-43 9ZM311 132h124q-13-9-35-8c-10-25-37-20-44-4q-24-1-45 12Z" />
+      </g>
+      <circle cx="240" cy="159" r="55" fill="var(--color-sunrise)" />
+      <path fill="var(--color-ridge)" d="M0 130c104-10 172 66 230 65 61 0 133-80 250-50v70H0Z" />
+      <path fill="var(--color-coast)" d="M0 102c64-2 105 80 212 103h66c70-12 124-90 202-97v108H0Z" />
+      <path fill="url(#calma-bay)" d="M0 205h480v175H0z" />
+      <path fill="var(--color-forest)" d="M0 151c69 6 58 39 144 57l-85 4 66 6-125 9Zm480-12c-56 16-74 61-148 70l68 6-57 6 137 11Z" />
+      <g fill="none" strokeLinecap="round">
+        <path stroke="var(--color-forest)" strokeWidth="3.5" d="M278 87q11-1 17 8 1-12 16-17m-3 27q8-2 12 4 2-7 12-10m-90-29q7-1 12 5 1-9 11-13" />
+        <path stroke="var(--color-sunlight)" strokeWidth="4" d="M192 209h97m-83 8h50m12 0h8m-52 9h47m-68 9h41m-18 12h37m-24 14h18" />
+        <path stroke="var(--color-horizon)" opacity=".62" strokeWidth="3" d="M72 240h51m13 0h16m-98 16h35m246-18h39m12 0h38m-310 36h76m150-12h55m-136 28h60m-155 14h55m12 0h9m7 27h70" />
+      </g>
+      <path fill="var(--color-sunlight)" d="M295 221v41h-24q17-17 24-41Zm5 12 14 29h-14Z" />
+      <path fill="var(--color-forest)" d="m266 266 55-1-9 9h-35Z" />
+      <path fill="var(--color-coast)" d="M0 259q127 11 190 121H0Zm480 19q-112 4-184 102h184Z" />
+      <path fill="var(--color-forest)" d="M0 228q60 17 71 89-7-58 38-85 9 56-22 93 34-41 72-27-18 38-53 43 49-2 85 39H0Zm480 12q-64 31-73 88-6-43-46-65-3 52 29 80-36-28-82-13 23 24 47 26-42 1-70 24h195Z" />
+      <path fill="var(--color-water)" opacity=".8" d="M80 380q-46-12-55-57 40 9 55 57Zm8 0q15-32 48-28-14 22-48 28Zm335 0q6-41 40-57-4 39-40 57Zm-8 0q-26-6-38-27 28 2 38 27Z" />
+    </svg>
+  );
+}
 
-        {/* organic shapes */}
-        <path
-          d="M64 226C52 124 146 36 240 52c92 16 152 94 142 186s-82 168-174 172S76 328 64 226Z"
-          fill="var(--color-primary-soft)"
-        />
-        <circle cx="78" cy="352" r="52" fill="var(--color-lavender-soft)" />
-        <circle cx="336" cy="96" r="34" fill="var(--color-apricot-soft)" />
-        <circle cx="316" cy="372" r="16" fill="var(--color-sky-soft)" />
-
-        {/* glow */}
-        <circle
-          cx="200"
-          cy="212"
-          r="170"
-          fill="url(#kalma-glow)"
-          className="animate-glow"
-          style={{ transformOrigin: "200px 212px", transformBox: "view-box" }}
-        />
-
-        {/* lantern */}
-        <path d="M200 40v66" stroke="var(--color-ink-soft)" strokeWidth="3.5" strokeLinecap="round" />
-        <circle cx="200" cy="38" r="7" fill="var(--color-ink-soft)" />
-        <rect x="168" y="104" width="64" height="20" rx="10" fill="var(--color-primary)" />
-        <rect x="146" y="120" width="108" height="160" rx="54" fill="var(--color-apricot-soft)" stroke="var(--color-apricot)" strokeWidth="4" />
-        <path d="M200 122v156M173 128c-14 38-14 90 0 146M227 128c14 38 14 90 0 146" stroke="var(--color-apricot)" strokeOpacity="0.28" strokeWidth="2.5" strokeLinecap="round" />
-        <g transform="translate(88 78) scale(7)">
-          <path
-            d="M16 12.2c2.1 2.1 3.2 3.7 3.2 5.5a3.2 3.2 0 0 1-6.4 0c0-1.1.5-2 1.2-2.8.2 1 .8 1.5 1.3 1.6-.3-1.6-.2-3 .7-4.3Z"
-            fill="var(--color-apricot)"
-          />
-        </g>
-        <rect x="168" y="276" width="64" height="18" rx="9" fill="var(--color-primary)" />
-
-        {/* little lights */}
-        <circle cx="112" cy="140" r="4" fill="var(--color-apricot)" fillOpacity="0.55" />
-        <circle cx="300" cy="196" r="3" fill="var(--color-lavender)" fillOpacity="0.6" />
-        <circle cx="132" cy="392" r="3.5" fill="var(--color-primary)" fillOpacity="0.5" />
-        <circle cx="270" cy="60" r="3" fill="var(--color-apricot)" fillOpacity="0.5" />
-      </svg>
-
-      {/* soft floating notes (decorative, non-interactive) */}
-      <div className="absolute right-0 top-6 max-w-[11rem] rounded-card border border-line bg-surface px-4 py-3 text-sm font-medium text-ink shadow-card sm:-right-4">
-        You&apos;re not alone in this.
-      </div>
-      <div className="absolute bottom-8 left-0 rounded-card border border-line bg-surface px-4 py-3 shadow-card sm:-left-4">
-        <p className="text-sm font-medium text-ink">How are you, really?</p>
-        <div className="mt-2 flex gap-1.5">
-          {["bg-sky", "bg-lavender", "bg-primary", "bg-moss", "bg-apricot"].map((color) => (
-            <span key={color} className={cn("size-3 rounded-full opacity-80", color)} />
-          ))}
-        </div>
-      </div>
+export function LagoonArt() {
+  return (
+    <div
+      className="mx-auto aspect-[24/19] w-full max-w-md overflow-hidden shadow-card"
+      style={{ borderRadius: "50% 50% 24px 24px / 60% 60% 24px 24px" }}
+    >
+      <LagoonScene className="size-full" />
     </div>
   );
 }
