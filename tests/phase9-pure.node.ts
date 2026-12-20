@@ -112,7 +112,7 @@ test("validateAccountDeletionInput enforces password, exact phrase, acknowledgem
 });
 
 test("buildPersonalDataExport & sanitizeExportFilename structure portable RA 10173 JSON safely", () => {
-  assert.equal(sanitizeExportFilename("2026-12-15T10:30:00.000Z"), "kalma-personal-data-2026-12-15.json");
+  assert.equal(sanitizeExportFilename("2026-12-15T10:30:00.000Z"), "calma-personal-data-2026-12-15.json");
   const bundle = buildPersonalDataExport({
     exportedAt: "2026-12-15T10:30:00.000Z",
     account: {
