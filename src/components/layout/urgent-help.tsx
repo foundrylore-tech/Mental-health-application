@@ -33,7 +33,7 @@ export function UrgentHelp({ variant = "pill", className }: UrgentHelpProps) {
           className,
         )}
       >
-        <LifeBuoy aria-hidden="true" />
+        <LifeBuoy aria-hidden="true" className={variant === "pill" ? "max-[360px]:hidden" : undefined} />
         Need help now?
       </BottomSheetTrigger>
 
