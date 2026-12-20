@@ -258,7 +258,7 @@ export function getLocalCircleReportActions(params: {
   }
 
   if (!closed && !escalatedToGlobal) {
-    options.push({ value: "escalate_report", label: "Escalate to Kalma safety team" });
+    options.push({ value: "escalate_report", label: "Escalate to Calma safety team" });
   }
 
   if (!closed) {

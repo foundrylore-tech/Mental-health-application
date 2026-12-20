@@ -134,7 +134,7 @@ export function SupportCircleCreateForm({ viewerHandle }: { viewerHandle: string
           <div>
             <Input
               label="Circle name"
-              hint="3–60 characters. Keep it welcoming; do not claim official Kalma staff status or clinical/medical care."
+              hint="3–60 characters. Keep it welcoming; do not claim official Calma staff status or clinical/medical care."
               maxLength={CIRCLE_NAME_MAX_LENGTH}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -244,7 +244,7 @@ export function SupportCircleCreateForm({ viewerHandle }: { viewerHandle: string
             </label>
 
             <fieldset className="flex flex-col gap-1.5">
-              <legend className="text-sm font-semibold text-ink">Warm Lantern tone</legend>
+              <legend className="text-sm font-semibold text-ink">Circle color</legend>
               <div className="flex flex-wrap gap-2 pt-1">
                 {CIRCLE_THEME_TONES.map((tone) => (
                   <button
@@ -290,7 +290,7 @@ export function SupportCircleCreateForm({ viewerHandle }: { viewerHandle: string
                 className="mt-1 size-4 shrink-0 accent-primary"
               />
               <span>
-                I understand that Support Circles are non-clinical peer spaces and agree to uphold Kalma&apos;s{" "}
+                I understand that Support Circles are non-clinical peer spaces and agree to uphold Calma&apos;s{" "}
                 <Link href="/legal/community-guidelines" className="underline underline-offset-2">
                   Community Guidelines
                 </Link>

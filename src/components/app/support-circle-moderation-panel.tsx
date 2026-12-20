@@ -362,7 +362,7 @@ export function SupportCircleModerationPanel({
               Circle safety queue
             </CardTitle>
             <CardDescription className="mt-1">
-              Reporter identities stay hidden to protect circle members. Severe reports are also shared with Kalma safety moderators.
+              Reporter identities stay hidden to protect circle members. Severe reports are also shared with Calma safety moderators.
             </CardDescription>
           </div>
           <Button size="sm" variant="secondary" onClick={() => void loadModeration(statusFilter)} disabled={loading}>
@@ -454,7 +454,7 @@ export function SupportCircleModerationPanel({
                   </p>
                   <p className="mt-1 text-xs text-ink-faint">
                     Anonymous circle report · {formatDateTime(selectedReport.createdAt)}
-                    {selectedReport.escalatedToGlobal ? " · Escalated to Kalma safety team" : ""}
+                    {selectedReport.escalatedToGlobal ? " · Escalated to Calma safety team" : ""}
                   </p>
                 </div>
 

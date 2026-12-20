@@ -8,25 +8,29 @@ const modules = [
     icon: Users,
     title: "Community",
     body: "Talk about the everyday weight of life with respectful people. Posts are pseudonymous and moderated.",
-    tone: "bg-sky-soft text-sky-ink",
+    tone: "sky",
+    iconColor: "bg-sky text-on-accent",
   },
   {
     icon: HeartHandshake,
     title: "Support Circles",
     body: "Smaller, moderated peer groups around anxiety, low mood, burnout, loneliness, and starting over. Peers listen; they aren't clinicians.",
-    tone: "bg-lavender-soft text-lavender-ink",
+    tone: "lavender",
+    iconColor: "bg-lavender text-on-accent",
   },
   {
     icon: Puzzle,
     title: "Relax & Play",
     body: "Breathing, grounding, soft sounds, simple puzzles and coloring. Gentle ways to rest your mind.",
-    tone: "bg-apricot-soft text-apricot-ink",
+    tone: "apricot",
+    iconColor: "bg-apricot text-on-accent",
   },
   {
     icon: BookHeart,
     title: "Private Journal",
     body: "A private place for reflections, gratitude, and noticing how your moods shift over time. Only you can read it.",
-    tone: "bg-moss-soft text-moss-ink",
+    tone: "moss",
+    iconColor: "bg-moss text-on-accent",
   },
 ] as const;
 
@@ -40,14 +44,14 @@ export function CoreExperience() {
             Room to be honest, and room to breathe.
           </h2>
           <p className="mt-3 text-lg text-ink-soft">
-            Kalma is being built in stages. Here&apos;s what we&apos;re creating, and what each space is for.
+            Calma is being built in stages. Here&apos;s what we&apos;re creating, and what each space is for.
           </p>
         </div>
         <ul className="mt-10 grid gap-5 sm:grid-cols-2">
-          {modules.map(({ icon: Icon, title, body, tone }) => (
+          {modules.map(({ icon: Icon, title, body, tone, iconColor }) => (
             <li key={title}>
-              <Card className="flex h-full gap-4">
-                <span className={`inline-flex size-12 shrink-0 items-center justify-center rounded-full ${tone}`}>
+              <Card variant="tinted" tone={tone} className="flex h-full flex-col gap-4 sm:flex-row">
+                <span className={`inline-flex size-12 shrink-0 items-center justify-center rounded-2xl ${iconColor}`}>
                   <Icon className="size-6" aria-hidden="true" />
                 </span>
                 <div>

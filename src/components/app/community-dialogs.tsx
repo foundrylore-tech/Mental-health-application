@@ -116,7 +116,7 @@ function ReportDialogBody({
         title={submittedUrgent !== null ? "Report received" : "Report to moderators"}
         description={
           submittedUrgent !== null
-            ? "A moderator will review this report against Kalma's Community Guidelines."
+            ? "A moderator will review this report against Calma's Community Guidelines."
             : `${targetSummary}. Reports are confidential—your handle is not shown to the person you report.`
         }
         className="max-w-lg"
@@ -184,7 +184,7 @@ function ReportDialogBody({
             {showUrgentHelp ? (
               <Alert tone="urgent" title="For immediate safety concerns">
                 <p>
-                  Kalma cannot dispatch emergency help. If someone may be in immediate danger, contact{" "}
+                  Calma cannot dispatch emergency help. If someone may be in immediate danger, contact{" "}
                   <a href="tel:911">Emergency 911</a> or <a href="tel:1553">NCMH 1553</a>, or view{" "}
                   <Link href="/support/urgent" onClick={onClose}>
                     urgent help resources

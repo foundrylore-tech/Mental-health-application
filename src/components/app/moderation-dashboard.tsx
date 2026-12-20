@@ -581,7 +581,7 @@ export function ModerationDashboard({
                   {getReportReasonMeta(selectedReport.reason)?.urgentNotice ? (
                     <Alert tone="urgent" title="Safety-related report">
                       <p>
-                        If a member appears in immediate danger, note that Kalma cannot dispatch emergency responders.{" "}
+                        If a member appears in immediate danger, note that Calma cannot dispatch emergency responders.{" "}
                         <Link href="/support/urgent">View urgent crisis resources</Link>.
                       </p>
                     </Alert>

@@ -27,7 +27,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/80 bg-canvas/90 pt-safe backdrop-blur supports-[backdrop-filter]:bg-canvas/80">
-      <Container className="flex min-h-16 items-center justify-between gap-3">
+      <Container className="flex min-h-16 flex-wrap items-center justify-between gap-1 sm:gap-3">
         <WordmarkLink className="-ml-1" />
 
         <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">

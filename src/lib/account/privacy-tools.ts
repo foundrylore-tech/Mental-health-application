@@ -54,7 +54,7 @@ export function sanitizeExportFilename(isoTimestamp = new Date().toISOString()):
   const datePart = /^\d{4}-\d{2}-\d{2}/.test(isoTimestamp)
     ? isoTimestamp.slice(0, 10)
     : new Date().toISOString().slice(0, 10);
-  return `kalma-personal-data-${datePart}.json`;
+  return `calma-personal-data-${datePart}.json`;
 }
 
 export type PersonalDataExportInput = {

@@ -687,7 +687,7 @@ export function SupportCirclesDirectory({ viewerHandle }: { viewerHandle: string
                 className="mt-1 size-4 shrink-0 accent-primary"
               />
               <span>
-                I understand that this is peer support (not clinical care) and agree to follow Kalma&apos;s{" "}
+                I understand that this is peer support (not clinical care) and agree to follow Calma&apos;s{" "}
                 <Link href="/legal/community-guidelines" className="underline underline-offset-2">
                   Community Guidelines
                 </Link>{" "}

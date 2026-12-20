@@ -157,7 +157,7 @@ export async function POST(
           urgentNotice,
           supportGuidance: {
             message:
-              "Reporting notifies circle moderators (and severe safety concerns escalate to Kalma moderators), but Kalma is not monitored around the clock and cannot respond to emergencies.",
+              "Reporting notifies circle moderators (and severe safety concerns escalate to Calma moderators), but Calma is not monitored around the clock and cannot respond to emergencies.",
             urgentPath: "/support/urgent",
             emergencyNumber: "911",
             crisisHotline: "1553",

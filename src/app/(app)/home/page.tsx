@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountWarningsBanner } from "@/components/app/account-warnings-banner";
 import { MoodCheckin } from "@/components/app/mood-checkin";
-import { Avatar } from "@/components/ui/avatar";
+import { LagoonScene } from "@/components/marketing/lantern-art";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { LocalTimestamp } from "@/components/ui/local-timestamp";
@@ -45,16 +45,18 @@ export default async function HomePage() {
 
   return (
     <div className="mx-auto w-full max-w-[808px]">
-      <section aria-labelledby="home-greeting" className="mb-6 flex items-center gap-4 sm:mb-8">
-        <Avatar name={profile.handle} tone="lavender" size="lg" decorative />
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-primary-ink">A gentle place to begin</p>
-          <h1 id="home-greeting" className="mt-1 font-display text-h1 font-medium text-ink">
+      <section aria-labelledby="home-greeting" className="calma-welcome mb-6 flex flex-col overflow-hidden rounded-sheet shadow-card sm:mb-8 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1 p-5 sm:p-7">
+          <p className="text-sm font-semibold text-sunlight">A gentle place to begin</p>
+          <h1 id="home-greeting" className="mt-1 font-display text-h1 font-medium">
             Welcome, {profile.handle}
           </h1>
-          <p className="mt-1 text-ink-soft">
-            Take things one step at a time. Kalma is peer support and wellness—not professional or emergency care.
+          <p className="mt-2 text-sm leading-relaxed">
+            Take things one step at a time. Calma is peer support and wellness—not professional or emergency care.
           </p>
+        </div>
+        <div className="h-24 w-full overflow-hidden sm:h-auto sm:w-[32%] sm:self-stretch">
+          <LagoonScene className="size-full" />
         </div>
       </section>
 
@@ -94,7 +96,7 @@ export default async function HomePage() {
           </Card>
 
           <Card as="section" variant="tinted" tone="lavender" aria-labelledby="circles-home-heading">
-            <span className="mb-3 inline-flex size-10 items-center justify-center rounded-full bg-surface/70 text-lavender-ink">
+            <span className="mb-3 inline-flex size-10 items-center justify-center rounded-full bg-lavender text-on-accent">
               <Users className="size-5" aria-hidden="true" />
             </span>
             <CardTitle as="h2" id="circles-home-heading" className="text-lg text-lavender-ink">
@@ -110,7 +112,7 @@ export default async function HomePage() {
           </Card>
 
           <Card as="section" variant="tinted" tone="apricot" aria-labelledby="pause-heading">
-            <span className="mb-3 inline-flex size-10 items-center justify-center rounded-full bg-surface/70 text-apricot-ink">
+            <span className="mb-3 inline-flex size-10 items-center justify-center rounded-full bg-apricot text-on-accent">
               <Leaf className="size-5" aria-hidden="true" />
             </span>
             <CardTitle as="h2" id="pause-heading" className="text-lg text-apricot-ink">
@@ -142,7 +144,7 @@ export default async function HomePage() {
         <div className="flex items-start gap-3">
           <ShieldAlert className="mt-0.5 size-5 shrink-0 text-urgent-ink" aria-hidden="true" />
           <p className="text-sm text-urgent-ink">
-            Need immediate help? Kalma is not monitored for emergencies.
+            Need immediate help? Calma is not monitored for emergencies.
           </p>
         </div>
         <Link href="/support/urgent" className={cn(buttonVariants({ variant: "urgent", size: "sm" }), "shrink-0")}>

@@ -113,7 +113,7 @@ function CircleReportDialogBody({
       title={submittedUrgent ? "Report received — safety resources" : `Report ${target.label}`}
       description={
         submittedUrgent
-          ? "Severe safety reports are escalated to Kalma moderators, and immediate help is always available below."
+          ? "Severe safety reports are escalated to Calma moderators, and immediate help is always available below."
           : "Your identity is hidden from other circle members and circle moderators."
       }
     >
@@ -121,7 +121,7 @@ function CircleReportDialogBody({
         <div className="flex flex-col gap-4">
           <Alert tone="urgent" icon={<ShieldAlert />} title="Immediate support if anyone is in danger">
             <p>
-              Kalma moderation queues are not monitored 24/7 and cannot dispatch emergency care. Please contact{" "}
+              Calma moderation queues are not monitored 24/7 and cannot dispatch emergency care. Please contact{" "}
               <a href="tel:911" className="font-semibold underline underline-offset-2">
                 911
               </a>{" "}
@@ -173,7 +173,7 @@ function CircleReportDialogBody({
           {selectedMeta?.urgentNotice ? (
             <Alert tone="urgent" title="Severe safety escalation">
               <p>
-                This reason automatically notifies Kalma safety moderators as well as flagging the item. Kalma cannot dispatch emergency help—if someone is in immediate danger, contact{" "}
+                This reason automatically notifies Calma safety moderators as well as flagging the item. Calma cannot dispatch emergency help—if someone is in immediate danger, contact{" "}
                 <a href="tel:911" className="font-semibold underline underline-offset-2">
                   911
                 </a>{" "}

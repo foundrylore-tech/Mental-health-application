@@ -150,7 +150,7 @@ const POST_TYPE_SET = new Set<string>(CIRCLE_POST_TYPES.map((t) => t.value));
 const REPORT_REASON_SET = new Set<string>(REPORT_REASONS.map((r) => r.value));
 
 const RESTRICTED_CIRCLE_NAME_PATTERN =
-  /\b(kalma\s*(official|staff|admin|team|mod|moderator|support|care)|official\s*kalma|therapist|psychiatrist|psychologist|counselor|counsellor|psychotherapy|clinician|clinical\s*(team|care|support|group)|medical\s*(advice|team|care)|doctor|dr\.?|crisis\s*(line|hotline|center|centre)|emergency\s*(dispatch|line|support)|suicide\s*hotline)\b/i;
+  /\b([kc]alma\s*(official|staff|admin|team|mod|moderator|support|care)|official\s*[kc]alma|therapist|psychiatrist|psychologist|counselor|counsellor|psychotherapy|clinician|clinical\s*(team|care|support|group)|medical\s*(advice|team|care)|doctor|dr\.?|crisis\s*(line|hotline|center|centre)|emergency\s*(dispatch|line|support)|suicide\s*hotline)\b/i;
 
 export function isValidCircleTopic(value: unknown): value is CircleTopicSlug {
   return typeof value === "string" && TOPIC_MAP.has(value);
@@ -199,7 +199,7 @@ export function validateCircleName(rawName: unknown): { ok: true; name: string }
     return {
       ok: false,
       error:
-        "Circle names cannot claim official Kalma staff status or clinical, medical, or emergency care roles.",
+        "Circle names cannot claim official Calma staff status or clinical, medical, or emergency care roles.",
     };
   }
   return { ok: true, name };
@@ -319,7 +319,7 @@ export function validateCircleInput(
 
   if (input.themeTone !== undefined && input.themeTone !== null) {
     if (!isValidCircleThemeTone(input.themeTone)) {
-      return { ok: false, error: "Choose a valid Warm Lantern theme tone." };
+      return { ok: false, error: "Choose a valid circle color." };
     }
     out.themeTone = input.themeTone;
   } else if (!partial) {
@@ -402,5 +402,5 @@ export function validateCircleCommentInput(
 }
 
 export function getCircleRetentionDisclosure(): string {
-  return "Circle posts and replies stay inside this circle for its active members unless you delete them or the circle is archived. Circle discussions are not end-to-end encrypted, and reported severe safety concerns may be reviewed by Kalma moderators.";
+  return "Circle posts and replies stay inside this circle for its active members unless you delete them or the circle is archived. Circle discussions are not end-to-end encrypted, and reported severe safety concerns may be reviewed by Calma moderators.";
 }

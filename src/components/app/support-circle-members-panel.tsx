@@ -75,7 +75,7 @@ export function SupportCircleMembersPanel({
 
       setInviteHandle("");
       setInviting(false);
-      toast({ tone: "success", title: "Invitation sent", description: "Delivered privately in Kalma." });
+      toast({ tone: "success", title: "Invitation sent", description: "Delivered privately in Calma." });
       await onReload();
     } catch {
       setInviteError("Network error while sending invitation.");

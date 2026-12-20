@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   KALMA design tokens — "Warm Lantern"
-   Light = Warm Paper. Dark = Evening.
+   CALMA design tokens — "Lagoon & Sunrise"
+   Light = Sea Mist. Dark = Evening.
    Components consume SEMANTIC tokens (bg-canvas, text-ink, border-line …)
    and never raw hex values. Dark mode only overrides the variables below.
    ========================================================================== */
@@ -30,38 +30,38 @@
   --text-h3--letter-spacing: -0.01em;
 
   /* ---- Surfaces & text (light) ----------------------------------------- */
-  --color-canvas: #faf7f2;
+  --color-canvas: #f4faf8;
   --color-surface: #ffffff;
-  --color-sunken: #f3eee6;
+  --color-sunken: #e5f2ef;
   --color-raised: #ffffff;
-  --color-ink: #2b2723;
-  --color-ink-soft: #57504a;
-  --color-ink-faint: #6b6358;
-  --color-line: #e7dfd3;
-  --color-line-strong: #8c8374; /* form-control borders: ≥3:1 (WCAG 1.4.11) */
+  --color-ink: #142f33;
+  --color-ink-soft: #38565c;
+  --color-ink-faint: #49656a;
+  --color-line: #c9deda;
+  --color-line-strong: #627e7a; /* form-control borders: ≥3:1 (WCAG 1.4.11) */
   --color-overlay: rgb(36 28 20 / 0.45);
-  --color-focus: #2f6f68;
+  --color-focus: #005d65;
 
-  /* ---- Primary: Sage-Teal ---------------------------------------------- */
-  --color-primary: #2f6f68;
-  --color-primary-hover: #265c56;
-  --color-primary-soft: #dcebe8;
-  --color-primary-ink: #1f4f4a;
+  /* ---- Primary: Lagoon ---------------------------------------------- */
+  --color-primary: #00796f;
+  --color-primary-hover: #005e57;
+  --color-primary-soft: #c8f2e8;
+  --color-primary-ink: #00564e;
   --color-on-primary: #ffffff;
 
   /* ---- Module accents (each has solid, soft background, readable ink) --- */
-  --color-lavender: #6d62a8; /* Support Circles */
-  --color-lavender-soft: #e9e6f4;
-  --color-lavender-ink: #51478a;
-  --color-apricot: #b5622e; /* Play */
-  --color-apricot-soft: #f7e7db;
-  --color-apricot-ink: #8f4a1f;
-  --color-sky: #3e7494; /* Community */
-  --color-sky-soft: #dfebf2;
-  --color-sky-ink: #2d5a76;
-  --color-moss: #5d7a3a; /* Journal */
-  --color-moss-soft: #e8efdc;
-  --color-moss-ink: #46602a;
+  --color-lavender: #7044c4; /* Support Circles */
+  --color-lavender-soft: #e8daff;
+  --color-lavender-ink: #492586;
+  --color-apricot: #b45309; /* Play */
+  --color-apricot-soft: #ffe1b9;
+  --color-apricot-ink: #783607;
+  --color-sky: #1767be; /* Community */
+  --color-sky-soft: #d5ebff;
+  --color-sky-ink: #16477f;
+  --color-moss: #267349; /* Journal */
+  --color-moss-soft: #d6f2da;
+  --color-moss-ink: #184d32;
 
   /* ---- Semantic status -------------------------------------------------- */
   --color-success: #3f7a4a;
@@ -80,15 +80,26 @@
   --color-urgent-ink: #8e2b23;
   --color-on-urgent: #ffffff;
 
+  --color-sunrise: #ffb64d;
+  --color-on-accent: #ffffff;
+  --color-horizon: #c5f3e9;
+  --color-dawn: #fff0cf;
+  --color-ridge: #a496da;
+  --color-water: #5dd0c8;
+  --color-wave: #35bcb3;
+  --color-coast: #008c85;
+  --color-forest: #005356;
+  --color-sunlight: #fffbdb;
+
   /* ---- Radii (12–24px) -------------------------------------------------- */
   --radius-control: 12px; /* buttons, inputs, chips (non-pill) */
   --radius-card: 20px; /* cards */
   --radius-sheet: 24px; /* dialogs, bottom sheets, hero surfaces */
 
-  /* ---- Shadows (warm, subtle) ------------------------------------------- */
-  --shadow-xs: 0 1px 2px rgb(74 52 28 / 0.06);
-  --shadow-card: 0 1px 2px rgb(74 52 28 / 0.05), 0 6px 20px -8px rgb(74 52 28 / 0.14);
-  --shadow-lift: 0 2px 4px rgb(74 52 28 / 0.06), 0 16px 36px -14px rgb(74 52 28 / 0.22);
+  /* ---- Shadows (cool, subtle) ------------------------------------------- */
+  --shadow-xs: 0 1px 2px rgb(7 70 77 / 0.06);
+  --shadow-card: 0 1px 2px rgb(7 70 77 / 0.05), 0 6px 20px -8px rgb(7 70 77 / 0.14);
+  --shadow-lift: 0 2px 4px rgb(7 70 77 / 0.06), 0 16px 36px -14px rgb(7 70 77 / 0.22);
   --shadow-sheet: 0 -8px 40px -12px rgb(36 28 20 / 0.28);
 
   /* ---- Motion ----------------------------------------------------------- */
@@ -138,36 +149,36 @@
 
 /* ---- Dark theme: "Evening" ------------------------------------------------ */
 .dark {
-  --color-canvas: #17161c;
-  --color-surface: #201f27;
-  --color-sunken: #121116;
-  --color-raised: #2a2933;
-  --color-ink: #edeaf2;
-  --color-ink-soft: #bcb8c9;
-  --color-ink-faint: #9b97ad;
-  --color-line: #34323f;
-  --color-line-strong: #78748c;
+  --color-canvas: #0c1d24;
+  --color-surface: #142c35;
+  --color-sunken: #09191f;
+  --color-raised: #1c3841;
+  --color-ink: #f0f9f8;
+  --color-ink-soft: #bbd5d5;
+  --color-ink-faint: #a4c2c3;
+  --color-line: #31515a;
+  --color-line-strong: #779a9f;
   --color-overlay: rgb(8 7 12 / 0.62);
-  --color-focus: #8fcfc4;
+  --color-focus: #7af5df;
 
-  --color-primary: #6fb8ad;
-  --color-primary-hover: #86c7bd;
-  --color-primary-soft: #1f3a38;
-  --color-primary-ink: #a3d9d0;
-  --color-on-primary: #0e2623;
+  --color-primary: #59dcc8;
+  --color-primary-hover: #81eddd;
+  --color-primary-soft: #104741;
+  --color-primary-ink: #9af5e2;
+  --color-on-primary: #082825;
 
-  --color-lavender: #a79de0;
-  --color-lavender-soft: #2c2945;
-  --color-lavender-ink: #c6bff2;
-  --color-apricot: #e59a66;
-  --color-apricot-soft: #3b2a20;
-  --color-apricot-ink: #f1b78f;
-  --color-sky: #7fb4d6;
-  --color-sky-soft: #1f3341;
-  --color-sky-ink: #a5cde6;
-  --color-moss: #9dbb74;
-  --color-moss-soft: #2a3320;
-  --color-moss-ink: #bad398;
+  --color-lavender: #c9aaff;
+  --color-lavender-soft: #382959;
+  --color-lavender-ink: #e4d7ff;
+  --color-apricot: #ffb66a;
+  --color-apricot-soft: #4b301b;
+  --color-apricot-ink: #ffd8aa;
+  --color-sky: #87c7ff;
+  --color-sky-soft: #153c5e;
+  --color-sky-ink: #b9deff;
+  --color-moss: #82dda5;
+  --color-moss-soft: #153e30;
+  --color-moss-ink: #abf4c6;
 
   --color-success: #8cc796;
   --color-success-soft: #22332a;
@@ -183,6 +194,16 @@
   --color-urgent-soft: #3e2220;
   --color-urgent-ink: #f4a39a;
   --color-on-urgent: #2a0e0b;
+
+  --color-on-accent: #101d28;
+  --color-horizon: #25456a;
+  --color-dawn: #d78c85;
+  --color-ridge: #625a9c;
+  --color-water: #237e89;
+  --color-wave: #249fad;
+  --color-coast: #10545d;
+  --color-forest: #062f3b;
+  --color-sunlight: #ffe3ae;
 
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -10px rgb(0 0 0 / 0.5);
@@ -253,4 +274,19 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+@layer components {
+  .calma-hero {
+    background: radial-gradient(ellipse at 83% 50%, var(--color-primary-soft), transparent 63%),
+      linear-gradient(168deg, var(--color-surface), var(--color-canvas));
+  }
+  .calma-welcome {
+    background: linear-gradient(110deg, #004f52, #007568);
+    color: #fff;
+  }
+  .dark .calma-welcome {
+    background: linear-gradient(110deg, #103743, #09564f);
+  }
+  .calma-welcome h1 { overflow-wrap: anywhere; }
 }

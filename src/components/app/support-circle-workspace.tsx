@@ -527,7 +527,7 @@ export function SupportCircleWorkspace({
                   className="mt-1 size-4 shrink-0 accent-primary"
                 />
                 <span>
-                  I understand this is peer support (not therapy or clinical care), agree to follow Kalma&apos;s{" "}
+                  I understand this is peer support (not therapy or clinical care), agree to follow Calma&apos;s{" "}
                   <Link href="/legal/community-guidelines" className="underline underline-offset-2">
                     Community Guidelines
                   </Link>{" "}

@@ -416,7 +416,7 @@ export function CommunityWorkspace({
                   <div className="rounded-card border border-sky/30 bg-sky-soft p-4 text-sm text-sky-ink">
                     <p className="font-semibold">Before your first post</p>
                     <p className="mt-1 leading-relaxed">
-                      Please keep Kalma gentle and respectful: speak from your own experience, avoid giving medical advice or diagnosing anyone, never share private details, and use content warnings for heavy topics.
+                      Please keep Calma gentle and respectful: speak from your own experience, avoid giving medical advice or diagnosing anyone, never share private details, and use content warnings for heavy topics.
                     </p>
                     <label className="mt-3 flex cursor-pointer items-start gap-3 font-medium">
                       <input

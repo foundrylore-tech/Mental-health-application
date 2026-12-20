@@ -203,7 +203,7 @@ export async function POST(request: Request) {
           urgentNotice,
           supportGuidance: {
             message:
-              "Reporting sends this item to Kalma moderators for review, but Kalma is not monitored around the clock and cannot respond to emergencies.",
+              "Reporting sends this item to Calma moderators for review, but Calma is not monitored around the clock and cannot respond to emergencies.",
             urgentPath: "/support/urgent",
             emergencyNumber: "911",
             crisisHotline: "1553",

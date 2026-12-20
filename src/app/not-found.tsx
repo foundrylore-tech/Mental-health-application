@@ -12,7 +12,7 @@ export default function NotFound() {
     <>
       <header className="border-b border-line">
         <Container className="flex min-h-16 items-center justify-between">
-          <Link href="/" aria-label="Kalma — home" className="inline-flex min-h-11 items-center">
+          <Link href="/" aria-label="Calma — home" className="inline-flex min-h-11 items-center">
             <Wordmark />
           </Link>
           <UrgentHelp />

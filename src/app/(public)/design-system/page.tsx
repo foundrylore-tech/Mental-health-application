@@ -58,8 +58,8 @@ export default function DesignSystemPage() {
     <Container className="py-10 sm:py-14">
       <PageHeader
         eyebrow="Developer reference"
-        title="Kalma design system"
-        description="Tokens and components for the Warm Lantern identity. Switch the theme from the header to check both modes."
+        title="Calma design system"
+        description="Tokens and components for the Lagoon & Sunrise palette. Switch the theme from the header to check both modes."
       />
 
       <div className="grid gap-12">

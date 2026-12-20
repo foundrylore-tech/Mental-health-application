@@ -47,7 +47,7 @@ export default function Page() {
     <div className="mx-auto max-w-xl px-5 py-16 sm:py-20">
       <h1 className="font-display text-4xl">Check your inbox</h1>
       <p className="mt-4 text-ink-soft">
-        Use the verification link sent to your private email address. You must verify before using Kalma.
+        Use the verification link sent to your private email address. You must verify before using Calma.
         Registration requires working email delivery.
       </p>
       <form onSubmit={resend} className="mt-6 flex flex-col gap-3 sm:flex-row">

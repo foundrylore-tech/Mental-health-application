@@ -151,7 +151,7 @@ export const CATALOG_ACTIVITIES: readonly CatalogActivity[] = [
     route: "/relax/sounds?sound=sound-gentle-rain",
     durationLabel: "5–30 min timer",
     tone: "sky",
-    reviewNote: "Original KALMA Web Audio synthesis · Royalty-free",
+    reviewNote: "Original CALMA Web Audio synthesis · Royalty-free",
   },
   {
     id: "sound-ocean-waves",
@@ -161,7 +161,7 @@ export const CATALOG_ACTIVITIES: readonly CatalogActivity[] = [
     route: "/relax/sounds?sound=sound-ocean-waves",
     durationLabel: "5–30 min timer",
     tone: "primary",
-    reviewNote: "Original KALMA Web Audio synthesis · Royalty-free",
+    reviewNote: "Original CALMA Web Audio synthesis · Royalty-free",
   },
   {
     id: "sound-forest-ambience",
@@ -171,7 +171,7 @@ export const CATALOG_ACTIVITIES: readonly CatalogActivity[] = [
     route: "/relax/sounds?sound=sound-forest-ambience",
     durationLabel: "5–30 min timer",
     tone: "moss",
-    reviewNote: "Original KALMA Web Audio synthesis · Royalty-free",
+    reviewNote: "Original CALMA Web Audio synthesis · Royalty-free",
   },
   {
     id: "sound-soft-wind",
@@ -181,7 +181,7 @@ export const CATALOG_ACTIVITIES: readonly CatalogActivity[] = [
     route: "/relax/sounds?sound=sound-soft-wind",
     durationLabel: "5–30 min timer",
     tone: "lavender",
-    reviewNote: "Original KALMA Web Audio synthesis · Royalty-free",
+    reviewNote: "Original CALMA Web Audio synthesis · Royalty-free",
   },
   {
     id: "sound-night-crickets",
@@ -191,7 +191,7 @@ export const CATALOG_ACTIVITIES: readonly CatalogActivity[] = [
     route: "/relax/sounds?sound=sound-night-crickets",
     durationLabel: "5–30 min timer",
     tone: "apricot",
-    reviewNote: "Original KALMA Web Audio synthesis · Royalty-free",
+    reviewNote: "Original CALMA Web Audio synthesis · Royalty-free",
   },
   {
     id: "sound-calm-ambient",
@@ -201,7 +201,7 @@ export const CATALOG_ACTIVITIES: readonly CatalogActivity[] = [
     route: "/relax/sounds?sound=sound-calm-ambient",
     durationLabel: "5–30 min timer",
     tone: "lavender",
-    reviewNote: "Original KALMA Web Audio synthesis · Royalty-free",
+    reviewNote: "Original CALMA Web Audio synthesis · Royalty-free",
   },
   {
     id: "play-memory-match",

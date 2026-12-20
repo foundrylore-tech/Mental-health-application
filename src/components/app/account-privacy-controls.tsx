@@ -53,7 +53,7 @@ export function AccountPrivacyControls({
       const blob = await response.blob();
       const disposition = response.headers.get("content-disposition") || "";
       const filenameMatch = disposition.match(/filename="([^"]+)"/);
-      const filename = filenameMatch?.[1] || `kalma-personal-data-${new Date().toISOString().slice(0, 10)}.json`;
+      const filename = filenameMatch?.[1] || `calma-personal-data-${new Date().toISOString().slice(0, 10)}.json`;
 
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -192,7 +192,7 @@ export function AccountPrivacyControls({
                 </Button>
               </DialogTrigger>
               <DialogContent
-                title="Delete your Kalma account permanently"
+                title="Delete your Calma account permanently"
                 description="This action cannot be undone. All private mood entries, decrypted journal data, and personal profile records will be permanently removed."
               >
                 <form onSubmit={(e) => void handleDeleteAccount(e)} className="flex flex-col gap-4">
@@ -234,7 +234,7 @@ export function AccountPrivacyControls({
                       onChange={(e) => setAcknowledge(e.target.checked)}
                       className="mt-1 size-4 shrink-0 accent-primary"
                     />
-                    <span>I understand this permanently deletes my Kalma account and private records.</span>
+                    <span>I understand this permanently deletes my Calma account and private records.</span>
                   </label>
 
                   <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">

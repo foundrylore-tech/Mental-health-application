@@ -91,8 +91,8 @@ export default function UrgentHelpPage() {
           </Card>
         </section>
 
-        <Alert tone="info" title="What Kalma can and can't do">
-          Kalma is a peer-support and wellness app. It is not an emergency or crisis service, no one is monitoring your
+        <Alert tone="info" title="What Calma can and can't do">
+          Calma is a peer-support and wellness app. It is not an emergency or crisis service, no one is monitoring your
           activity here, and we can&apos;t send help to you. Please use the contacts above.
         </Alert>
 
